@@ -1,7 +1,7 @@
 import { sendJson } from './lib/http.js';
 
 /**
- * Tiny method + path router with `:param` segments.
+ * Tiny method + path router with summ param segments. I know nothing about.
  * Routes are matched in order, so register static paths before parameterized ones.
  */
 export function createRouter(routes) {

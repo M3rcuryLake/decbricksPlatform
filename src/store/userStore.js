@@ -6,7 +6,7 @@ import { dirname } from 'node:path';
  * Small JSON-file user store. Users are identified by (provider, providerId),
  * never by email, so accounts from different providers stay separate.
  *
- * Swap this class for a database-backed implementation later - the rest of the
+ * If you wish, just Swap this class for a database-backed implementation later .the rest of the
  * app only uses open(), getById() and upsertFromProfile().
  */
 export class UserStore {
