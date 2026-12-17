@@ -1,0 +1,19 @@
+/* Neutral design tokens. Brand values (B1) replace these when supplied.
+   Colours and fonts in the UI must come from these variables only. */
+:root {
+  --color-bg: #fafafa;
+  --color-surface: #ffffff;
+  --color-text: #171717;
+  --color-muted: #737373;
+  --color-border: #e5e5e5;
+  --color-primary: #171717;
+  --color-primary-text: #fafafa;
+  --color-danger: #dc2626;
+  --color-success: #16a34a;
+
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+}
