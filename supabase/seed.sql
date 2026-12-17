@@ -1,0 +1,2 @@
+-- Seed data for local development. Fake data only (AGENTS.md).
+-- Dev personas and sample rows are added in M1 (T1.2, npm run seed:dev).
