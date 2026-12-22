@@ -16,7 +16,8 @@
     "preview": "vite preview",
     "start": "node src/server.js",
     "dev:backend": "node --watch src/server.js",
-    "test:backend": "node --test \"test/*.test.js\""
+    "test:backend": "node --test \"test/*.test.js\"",
+    "seed:dev": "node --env-file=.env.test tests/rls/seed.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.1",

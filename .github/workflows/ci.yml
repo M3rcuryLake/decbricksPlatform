@@ -68,6 +68,14 @@ jobs:
         if: steps.changes.outputs.changed == 'true'
         run: npx -y supabase@3.6.0 db reset
 
+      - name: Export local keys for the test harness
+        if: steps.changes.outputs.changed == 'true'
+        run: |
+          npx -y supabase@3.6.0 status -o env \
+            | sed -e 's/^API_URL=/VITE_SUPABASE_URL=/' \
+                  -e 's/^PUBLISHABLE_KEY=/VITE_SUPABASE_PUBLISHABLE_KEY=/' \
+                  -e 's/^SECRET_KEY=/SUPABASE_SECRET_KEY=/' > .env.test
+
       - name: Test
         if: steps.changes.outputs.changed == 'true'
         run: npm test
