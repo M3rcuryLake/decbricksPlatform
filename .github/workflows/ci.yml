@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build
+        run: npm run build
+
+      - name: Detect Supabase or test changes
+        id: changes
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            base="origin/${{ github.base_ref }}"
+            git fetch --no-tags origin "${{ github.base_ref }}" || true
+            changed=$(git diff --name-only "$base"...HEAD || true)
+          else
+            before="${{ github.event.before }}"
+            if [ -z "$before" ] || [ "$before" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$before" 2>/dev/null; then
+              changed=$(git show --name-only --pretty=format: HEAD)
+            else
+              changed=$(git diff --name-only "$before" HEAD)
+            fi
+          fi
+          if echo "$changed" | grep -Eq '^(supabase|tests)/'; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Start Supabase
+        if: steps.changes.outputs.changed == 'true'
+        run: npx -y supabase@3.6.0 start
+
+      - name: Reset database
+        if: steps.changes.outputs.changed == 'true'
+        run: npx -y supabase@3.6.0 db reset
+
+      - name: Test
+        if: steps.changes.outputs.changed == 'true'
+        run: npm test
