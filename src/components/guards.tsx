@@ -1,0 +1,31 @@
+import { Navigate, Outlet } from 'react-router'
+import { useAuth } from '../lib/auth.tsx'
+import { destinationForStatus } from '../lib/statusRouting.ts'
+
+function Loading() {
+  return (
+    <main className="flex min-h-dvh items-center justify-center bg-[var(--color-bg)] font-[var(--font-sans)] text-[var(--color-muted)]">
+      Loading…
+    </main>
+  )
+}
+
+// Signed in, any account state. Used by /onboarding and /status.
+export function RequireSession() {
+  const { session, loading } = useAuth()
+
+  if (loading) return <Loading />
+  if (!session) return <Navigate to="/login" replace />
+  return <Outlet />
+}
+
+// Signed in and active. Used by the app itself.
+export function RequireActive() {
+  const { session, profile, loading } = useAuth()
+
+  if (loading) return <Loading />
+  if (!session) return <Navigate to="/login" replace />
+  if (!profile) return <Navigate to="/status" replace />
+  if (profile.status !== 'active') return <Navigate to={destinationForStatus(profile.status)} replace />
+  return <Outlet />
+}
