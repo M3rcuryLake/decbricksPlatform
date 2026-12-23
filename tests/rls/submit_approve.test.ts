@@ -118,6 +118,21 @@ describe('submit_profile', () => {
       .eq('type', 'account_submitted')
     expect(notes.data?.length).toBe(1)
   })
+
+  it('lets a rejected user resubmit', async () => {
+    // Continues from the previous test: the onboarding persona is applied with a complete profile.
+    const reject = await p.clients.admin.rpc('admin_set_status', {
+      target_user: p.ids.onboarding,
+      new_status: 'rejected',
+    })
+    expect(reject.error).toBeNull()
+
+    const resubmit = await p.clients.onboarding.rpc('submit_profile')
+    expect(resubmit.error).toBeNull()
+
+    const me = await p.clients.onboarding.from('profiles').select('status').eq('id', p.ids.onboarding).single()
+    expect(me.data?.status).toBe('applied')
+  })
 })
 
 describe('admin_set_status', () => {

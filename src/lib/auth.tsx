@@ -17,6 +17,7 @@ type AuthState = {
   profile: OwnProfile | null
   loading: boolean
   signOut: () => Promise<void>
+  refreshProfile: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthState | null>(null)
@@ -67,8 +68,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await supabase.auth.signOut()
   }
 
+  async function refreshProfile() {
+    if (!userId) return
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('id, handle, full_name, avatar_url, global_role, status')
+      .eq('id', userId)
+      .single()
+    setLoadedProfile({ userId, data: error ? null : (data as OwnProfile) })
+  }
+
   return (
-    <AuthContext.Provider value={{ session, profile, loading, signOut }}>{children}</AuthContext.Provider>
+    <AuthContext.Provider value={{ session, profile, loading, signOut, refreshProfile }}>
+      {children}
+    </AuthContext.Provider>
   )
 }
 
