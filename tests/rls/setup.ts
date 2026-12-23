@@ -70,6 +70,8 @@ export async function createPersonas(): Promise<Personas> {
   if (listError) throw listError
   for (const user of existing.users) {
     if (user.email?.endsWith(TEST_EMAIL_DOMAIN)) {
+      // Storage objects do not cascade with the auth user.
+      await service.storage.from('resumes').remove([`${user.id}/resume.pdf`])
       const { error } = await service.auth.admin.deleteUser(user.id)
       if (error) throw error
     }
