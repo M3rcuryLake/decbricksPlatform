@@ -1,0 +1,99 @@
+import { useState, type FormEvent } from 'react'
+import { Link, useNavigate } from 'react-router'
+import { Turnstile } from '../components/Turnstile.tsx'
+import { friendlyAuthError } from '../lib/authErrors.ts'
+import { supabase } from '../lib/supabase.ts'
+
+const inputClass =
+  'rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm outline-none focus:border-[var(--color-primary)]'
+
+export default function Login() {
+  const navigate = useNavigate()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setBusy(true)
+    setError(null)
+
+    const { error: signInError } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+      options: { captchaToken: captchaToken ?? undefined },
+    })
+
+    setBusy(false)
+    if (signInError) {
+      setError(friendlyAuthError(signInError))
+      return
+    }
+    navigate('/')
+  }
+
+  return (
+    <main className="flex min-h-dvh items-center justify-center bg-[var(--color-bg)] px-4 font-[var(--font-sans)] text-[var(--color-text)]">
+      <form
+        onSubmit={onSubmit}
+        className="flex w-full max-w-sm flex-col gap-4 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-6"
+      >
+        <h1 className="text-xl font-semibold">Sign in</h1>
+
+        <label className="flex flex-col gap-1 text-sm">
+          Email
+          <input
+            type="email"
+            required
+            autoComplete="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            className={inputClass}
+          />
+        </label>
+
+        <label className="flex flex-col gap-1 text-sm">
+          Password
+          <input
+            type="password"
+            required
+            autoComplete="current-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            className={inputClass}
+          />
+        </label>
+
+        <Turnstile onToken={setCaptchaToken} />
+
+        {error && (
+          <p role="alert" className="text-sm text-[var(--color-danger)]">
+            {error}
+          </p>
+        )}
+
+        <button
+          type="submit"
+          disabled={busy}
+          className="rounded-[var(--radius-sm)] bg-[var(--color-primary)] px-3 py-2 text-sm font-medium text-[var(--color-primary-text)] disabled:opacity-60"
+        >
+          {busy ? 'Signing in…' : 'Sign in'}
+        </button>
+
+        <p className="text-sm text-[var(--color-muted)]">
+          New here?{' '}
+          <Link to="/signup" className="underline">
+            Create an account
+          </Link>
+        </p>
+        <p className="text-sm text-[var(--color-muted)]">
+          <Link to="/reset" className="underline">
+            Forgot your password?
+          </Link>
+        </p>
+      </form>
+    </main>
+  )
+}
