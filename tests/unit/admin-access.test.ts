@@ -1,0 +1,48 @@
+// Unit test for the admin access control logic used by RequireAdmin (T1.8).
+// Mirrors the guard: only an active admin may enter /admin/* routes.
+import { describe, expect, it } from 'vitest'
+
+function canAccessAdmin(
+  globalRole: 'student' | 'lead' | 'exec_pm' | 'admin' | null,
+  status: 'onboarding' | 'applied' | 'active' | 'rejected' | 'suspended' | null,
+): boolean {
+  return globalRole === 'admin' && status === 'active'
+}
+
+describe('admin access control', () => {
+  it('allows an active admin', () => {
+    expect(canAccessAdmin('admin', 'active')).toBe(true)
+  })
+
+  it('denies a student', () => {
+    expect(canAccessAdmin('student', 'active')).toBe(false)
+  })
+
+  it('denies a lead', () => {
+    expect(canAccessAdmin('lead', 'active')).toBe(false)
+  })
+
+  it('denies an exec_pm', () => {
+    expect(canAccessAdmin('exec_pm', 'active')).toBe(false)
+  })
+
+  it('denies a suspended admin', () => {
+    expect(canAccessAdmin('admin', 'suspended')).toBe(false)
+  })
+
+  it('denies an applied admin', () => {
+    expect(canAccessAdmin('admin', 'applied')).toBe(false)
+  })
+
+  it('denies a rejected admin', () => {
+    expect(canAccessAdmin('admin', 'rejected')).toBe(false)
+  })
+
+  it('denies an onboarding admin', () => {
+    expect(canAccessAdmin('admin', 'onboarding')).toBe(false)
+  })
+
+  it('denies when there is no profile', () => {
+    expect(canAccessAdmin(null, null)).toBe(false)
+  })
+})

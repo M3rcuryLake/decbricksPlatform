@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
-import { RequireActive, RequireSession } from './components/guards.tsx'
+import { RequireActive, RequireAdmin, RequireSession } from './components/guards.tsx'
 import { AuthProvider } from './lib/auth.tsx'
+import AdminUsers from './routes/AdminUsers.tsx'
 import Home from './routes/Home.tsx'
 import Login from './routes/Login.tsx'
 import Onboarding from './routes/Onboarding.tsx'
@@ -24,6 +25,10 @@ export default function App() {
 
           <Route element={<RequireActive />}>
             <Route path="/" element={<Home />} />
+          </Route>
+
+          <Route element={<RequireAdmin />}>
+            <Route path="/admin/users" element={<AdminUsers />} />
           </Route>
 
           <Route path="*" element={<Navigate to="/" replace />} />

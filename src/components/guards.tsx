@@ -2,6 +2,9 @@ import { Navigate, Outlet } from 'react-router'
 import { useAuth } from '../lib/auth.tsx'
 import { destinationForStatus } from '../lib/statusRouting.ts'
 
+// Re-exported for route configuration.
+export { RequireAdmin } from './RequireAdmin.tsx'
+
 function Loading() {
   return (
     <main className="flex min-h-dvh items-center justify-center bg-[var(--color-bg)] font-[var(--font-sans)] text-[var(--color-muted)]">
