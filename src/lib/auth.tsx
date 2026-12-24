@@ -8,8 +8,17 @@ export type OwnProfile = {
   handle: string | null
   full_name: string | null
   avatar_url: string | null
+  bio: string | null
+  university: string | null
+  course: string | null
+  year: number | null
+  grad_year: number | null
+  linkedin_url: string | null
+  github_url: string | null
+  achievements: string | null
   global_role: 'student' | 'lead' | 'exec_pm' | 'admin'
   status: AccountStatus
+  created_at: string
 }
 
 type AuthState = {
@@ -48,7 +57,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     void supabase
       .from('profiles')
-      .select('id, handle, full_name, avatar_url, global_role, status')
+      .select(
+        'id, handle, full_name, avatar_url, bio, university, course, year, grad_year, linkedin_url, github_url, achievements, global_role, status, created_at',
+      )
       .eq('id', userId)
       .single()
       .then(({ data, error }) => {
@@ -72,7 +83,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!userId) return
     const { data, error } = await supabase
       .from('profiles')
-      .select('id, handle, full_name, avatar_url, global_role, status')
+      .select(
+        'id, handle, full_name, avatar_url, bio, university, course, year, grad_year, linkedin_url, github_url, achievements, global_role, status, created_at',
+      )
       .eq('id', userId)
       .single()
     setLoadedProfile({ userId, data: error ? null : (data as OwnProfile) })
