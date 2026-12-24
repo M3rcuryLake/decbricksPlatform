@@ -7,6 +7,29 @@ import { supabase } from '../lib/supabase.ts'
 const inputClass =
   'rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm outline-none focus:border-[var(--color-primary)]'
 
+const oauthButtonClass =
+  'flex w-full items-center justify-center gap-2 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm outline-none hover:bg-[#f3f4f6]'
+
+function OAuthButton({ provider, label }: { provider: 'github' | 'google'; label: string }) {
+  async function onClick() {
+    const { error } = await supabase.auth.signInWithOAuth({ provider })
+    if (error) {
+      // signInWithOAuth redirects, so this only runs on error
+      console.error('OAuth error:', error.message)
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={oauthButtonClass}
+    >
+      <span>{label}</span>
+    </button>
+  )
+}
+
 export default function Signup() {
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
@@ -56,6 +79,18 @@ export default function Signup() {
         className="flex w-full max-w-sm flex-col gap-4 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-6"
       >
         <h1 className="text-xl font-semibold">Create an account</h1>
+
+        <OAuthButton provider="github" label="Continue with GitHub" />
+        <OAuthButton provider="google" label="Continue with Google" />
+
+        <div className="relative">
+          <div className="absolute inset-0 flex items-center">
+            <span className="w-full border-t border-[var(--color-border)]" />
+          </div>
+          <span className="relative flex justify-center px-2 text-xs text-[var(--color-muted)] bg-[var(--color-surface)]">
+            Or sign up with email
+          </span>
+        </div>
 
         {sent ? (
           <>

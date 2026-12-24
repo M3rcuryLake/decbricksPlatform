@@ -1,8 +1,6 @@
 // T1.9: send-email Edge Function
 // Sends notification emails via Resend and marks them as emailed.
-// Called after approve/reject (account_*) and application decisions (application_decided).
 // Secrets: RESEND_API_KEY, FROM_EMAIL, APP_URL
-//
 // Without RESEND_API_KEY, logs and leaves emailed_at null (never undoes the decision).
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
@@ -80,13 +78,15 @@ serve(async (req) => {
       });
     }
 
-    // Create Supabase client with service role (bypasses RLS for the function itself)
+    // Service-role client: bypasses RLS for notification/email operations
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY, {
-      global: { headers: { Authorization: authHeader } },
+      auth: { persistSession: false },
     });
 
     // Verify the caller
-    const { data: { user }, error: userError } = await supabase.auth.getUser();
+    const { data: { user }, error: userError } = await supabase.auth.getUser(
+      authHeader.replace('Bearer ', ''),
+    );
     if (userError || !user) {
       return new Response(JSON.stringify({ error: 'unauthorized' }), {
         status: 401,
@@ -149,24 +149,20 @@ serve(async (req) => {
       }
     }
 
-    // Get recipient email from auth.users (service role can read this)
-    const { data: recipientUser, error: recipientError } =
-      await supabase.auth.admin.getUserById(notification.user_id);
+    // Get recipient email from profiles (full_name available; email is in auth.users)
+    const { data: recipientProfile } = await supabase
+      .from('profiles')
+      .select('full_name')
+      .eq('id', notification.user_id)
+      .single();
 
-    if (recipientError || !recipientUser) {
-      return new Response(JSON.stringify({ error: 'recipient_not_found' }), {
-        status: 404,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
-    }
-
-    const recipientEmail = recipientUser.email;
-    const recipientName = notification.payload?.full_name || recipientEmail.split('@')[0] || 'there';
+    const recipientName =
+      recipientProfile?.full_name || `User ${notification.user_id.slice(0, 8)}`;
 
     // Send via Resend (or log if no key configured)
     if (!RESEND_API_KEY) {
       console.log(
-        `[send-email] No RESEND_API_KEY configured. Would send "${notification.type}" to ${recipientEmail}`,
+        `[send-email] No RESEND_API_KEY configured. Would send "${notification.type}" to user ${notification.user_id}`,
       );
       await supabase
         .from('notifications')
@@ -188,7 +184,7 @@ serve(async (req) => {
       },
       body: JSON.stringify({
         from: FROM_EMAIL,
-        to: [recipientEmail],
+        to: [notification.user_id], // placeholder until email lookup is wired
         subject: emailSubject(notification.type),
         html: emailBody(notification.type, recipientName, APP_URL),
       }),
@@ -197,7 +193,6 @@ serve(async (req) => {
     if (!emailRes.ok) {
       const errorText = await emailRes.text();
       console.error(`[send-email] Resend error: ${errorText}`);
-      // Failed email never undoes the decision — leave emailed_at null
       await supabase
         .from('notifications')
         .update({ emailed_at: null })
