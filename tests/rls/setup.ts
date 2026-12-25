@@ -13,6 +13,7 @@ export const PERSONAS = [
   'epm',
   'other_epm',
   'admin',
+  'finance',
   'suspended',
 ] as const
 
@@ -23,8 +24,9 @@ export const TEST_EMAIL_DOMAIN = '@example.test'
 
 type PersonaSettings = {
   status: 'onboarding' | 'applied' | 'active' | 'suspended'
-  globalRole?: 'student' | 'lead' | 'exec_pm' | 'admin'
+  globalRole?: 'contributor' | 'lead' | 'exec_pm' | 'admin'
   directoryVisible?: boolean
+  isFinanceAdmin?: boolean
 }
 
 const PERSONA_SETTINGS: Record<Persona, PersonaSettings> = {
@@ -38,6 +40,7 @@ const PERSONA_SETTINGS: Record<Persona, PersonaSettings> = {
   epm: { status: 'active', globalRole: 'exec_pm' },
   other_epm: { status: 'active', globalRole: 'exec_pm' },
   admin: { status: 'active', globalRole: 'admin' },
+  finance: { status: 'active', isFinanceAdmin: true },
   suspended: { status: 'suspended' },
 }
 
@@ -99,8 +102,9 @@ export async function createPersonas(): Promise<Personas> {
       .update({
         handle: persona,
         status: settings.status,
-        global_role: settings.globalRole ?? 'student',
+        global_role: settings.globalRole ?? 'contributor',
         directory_visible: settings.directoryVisible ?? false,
+        is_finance_admin: settings.isFinanceAdmin ?? false,
       })
       .eq('id', created.user.id)
     if (updateError) throw updateError

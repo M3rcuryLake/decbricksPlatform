@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import type { AccountStatus } from './statusRouting.ts'
 
-export type GlobalRole = 'contributor' | 'student' | 'lead' | 'exec_pm' | 'admin'
+export type GlobalRole = 'contributor' | 'lead' | 'exec_pm' | 'admin'
 
 export type OwnProfile = {
   id: string

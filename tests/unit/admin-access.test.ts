@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 
 function canAccessAdmin(
-  globalRole: 'student' | 'lead' | 'exec_pm' | 'admin' | null,
+  globalRole: 'contributor' | 'lead' | 'exec_pm' | 'admin' | null,
   status: 'onboarding' | 'applied' | 'active' | 'rejected' | 'suspended' | null,
 ): boolean {
   return globalRole === 'admin' && status === 'active'
@@ -14,8 +14,8 @@ describe('admin access control', () => {
     expect(canAccessAdmin('admin', 'active')).toBe(true)
   })
 
-  it('denies a student', () => {
-    expect(canAccessAdmin('student', 'active')).toBe(false)
+  it('denies a contributor', () => {
+    expect(canAccessAdmin('contributor', 'active')).toBe(false)
   })
 
   it('denies a lead', () => {

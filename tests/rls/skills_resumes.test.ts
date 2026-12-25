@@ -143,7 +143,7 @@ describe('resumes', () => {
 
     const tooBig = await p.clients.active.storage
       .from('resumes')
-      .upload(resumePath(p.ids.active), pdf(1_600_000), { contentType: 'application/pdf', upsert: true })
+      .upload(resumePath(p.ids.active), pdf(5_300_000), { contentType: 'application/pdf', upsert: true })
     expect(tooBig.error).not.toBeNull()
   })
 

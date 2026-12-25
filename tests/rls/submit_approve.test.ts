@@ -236,7 +236,7 @@ describe('admin_set_role', () => {
     const nonAdmin = await p.clients.other_epm.rpc('admin_set_role', { target_user: target, new_role: 'admin' })
     expect(nonAdmin.error?.message).toContain('NOT_ALLOWED')
 
-    const self = await p.clients.admin.rpc('admin_set_role', { target_user: p.ids.admin, new_role: 'student' })
+    const self = await p.clients.admin.rpc('admin_set_role', { target_user: p.ids.admin, new_role: 'contributor' })
     expect(self.error?.message).toContain('NOT_ALLOWED')
   })
 })
