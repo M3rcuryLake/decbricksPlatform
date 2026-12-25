@@ -6,9 +6,18 @@ import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
   {
-    // dist/ is build output. src/**/*.js and test/**/*.js are the pre-existing
-    // dependency-free OAuth backend, not part of the TypeScript app.
-    ignores: ['dist', 'dist-ssr', 'coverage', 'node_modules', 'src/**/*.js', 'test/**/*.js'],
+    ignores: [
+      'dist',
+      'dist-ssr',
+      'coverage',
+      'node_modules',
+      'playwright-report',
+      'test-results',
+      'supabase/functions',
+      '.agents',
+      '.gemini',
+      'src/styles/decbricks.js',
+    ],
   },
   {
     files: ['**/*.{ts,tsx}'],
@@ -27,7 +36,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['vite.config.ts', 'vitest.config.ts'],
+    files: ['vite.config.ts', 'vitest.config.ts', 'playwright.config.ts'],
     languageOptions: {
       globals: globals.node,
     },
