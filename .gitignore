@@ -8,3 +8,6 @@ dist/
 dist-ssr/
 coverage/
 *.local
+.21st-api-key
+mcp_config.json
+opencode.json

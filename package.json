@@ -1,9 +1,9 @@
 {
-  "name": "oauth-backend",
+  "name": "decbricks-contributor-platform",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Minimal, dependency-free Node.js backend for Google and GitHub OAuth login.",
+  "description": "Decbricks Contributor Platform (app.decbricks.com) — Vite, React, Supabase, Astryx.",
   "engines": {
     "node": ">=20.12"
   },
@@ -13,19 +13,24 @@
     "typecheck": "tsc -b",
     "lint": "eslint .",
     "test": "vitest run --passWithNoTests",
+    "test:unit": "vitest run tests/unit",
+    "test:rls": "vitest run tests/rls",
+    "test:e2e": "playwright test",
     "preview": "vite preview",
-    "start": "node src/server.js",
-    "dev:backend": "node --watch src/server.js",
-    "test:backend": "node --test \"test/*.test.js\"",
-    "seed:dev": "node --env-file=.env.test tests/rls/seed.ts"
+    "seed:dev": "node --env-file=.env.test tests/rls/seed.ts",
+    "astryx": "node node_modules/@astryxdesign/cli/clients/cli/bin/astryx.mjs"
   },
   "dependencies": {
+    "@astryxdesign/core": "0.7.35",
+    "@astryxdesign/theme-neutral": "0.7.35",
+    "@stylexjs/stylex": "^0.19.2",
     "@supabase/supabase-js": "^2.120.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router": "^7.18.8"
   },
   "devDependencies": {
+    "@astryxdesign/cli": "0.7.35",
     "@eslint/js": "^10.0.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.12",
