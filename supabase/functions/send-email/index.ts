@@ -1,17 +1,27 @@
-// Task 1.12: send-email Edge Function
+// Task 1.12: send-email Edge Function (hardened)
 // Sends notification emails via Resend and marks them as emailed.
-// Secrets: RESEND_API_KEY, FROM_EMAIL, APP_URL
-// Without RESEND_API_KEY, logs and leaves emailed_at null.
+// Enforces Zod input validation, AAL2 MFA, rate limits, pre-lookup staff check,
+// and strict object-level project authorization (no cross-project IDOR).
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.7';
-import { corsHeaders, jsonResponse } from '../_shared/cors.ts';
+import { z } from 'https://esm.sh/zod@3.24.2';
+import { authenticateRequest, clientIp, enforceRateLimits } from '../_shared/auth.ts';
+import { corsPreflight, jsonResponse } from '../_shared/cors.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const SUPABASE_SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY');
 const FROM_EMAIL = Deno.env.get('FROM_EMAIL') || 'noreply@decbricks.com';
 const APP_URL = (Deno.env.get('APP_URL') || 'http://localhost:5173').replace(/\/+$/, '');
+
+const sendEmailSchema = z
+  .object({
+    notification_id: z.string().uuid(),
+  })
+  .strict();
+
+const uuidSchema = z.string().uuid();
 
 const ACCOUNT_TYPES = new Set([
   'account_approved',
@@ -76,62 +86,51 @@ function emailBody(type: string, recipientFirstName: string, appUrl: string): st
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders });
+    return corsPreflight(req);
   }
   if (req.method !== 'POST') {
-    return jsonResponse({ error: 'method_not_allowed' }, 405);
+    return jsonResponse(req, { error: 'method_not_allowed' }, 405);
   }
 
   try {
-    const authHeader = req.headers.get('Authorization');
-    if (!authHeader?.startsWith('Bearer ')) {
-      return jsonResponse({ error: 'missing_authorization' }, 401);
-    }
-
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
 
-    const token = authHeader.slice('Bearer '.length).trim();
-    const { data: { user }, error: userError } = await supabase.auth.getUser(token);
-    if (userError || !user) {
-      return jsonResponse({ error: 'unauthorized' }, 401);
+    const auth = await authenticateRequest(req, supabase);
+    if (!auth.ok) {
+      return auth.response;
+    }
+    const { user } = auth;
+
+    const ip = clientIp(req);
+    const rl = await enforceRateLimits(
+      req,
+      supabase,
+      [
+        { key: `send_email:user:${user.id}`, max: 30, windowSeconds: 60 },
+        { key: `send_email:ip:${ip}`, max: 60, windowSeconds: 60 },
+      ],
+      'send-email',
+    );
+    if (!rl.ok) {
+      return rl.response;
     }
 
-    let body: { notification_id?: unknown };
+    let rawBody: unknown;
     try {
-      body = await req.json();
+      rawBody = await req.json();
     } catch {
-      return jsonResponse({ error: 'invalid_json' }, 400);
+      return jsonResponse(req, { error: 'invalid_json' }, 400);
     }
 
-    const notificationId = typeof body?.notification_id === 'string'
-      ? body.notification_id.trim()
-      : '';
-    if (!notificationId) {
-      return jsonResponse({ error: 'missing_notification_id' }, 400);
+    const parsed = sendEmailSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return jsonResponse(req, { error: 'invalid_notification_id' }, 400);
     }
+    const notificationId = parsed.data.notification_id;
 
-    const { data: notification, error: notifError } = await supabase
-      .from('notifications')
-      .select('id, user_id, type, emailed_at')
-      .eq('id', notificationId)
-      .single();
-
-    if (notifError || !notification) {
-      return jsonResponse({ error: 'notification_not_found' }, 404);
-    }
-
-    if (notification.emailed_at) {
-      return jsonResponse({ skipped: true, reason: 'already_emailed' });
-    }
-
-    const isAccountNotification = ACCOUNT_TYPES.has(notification.type);
-    const isProjectNotification = PROJECT_TYPES.has(notification.type);
-    if (!isAccountNotification && !isProjectNotification) {
-      return jsonResponse({ error: 'unsupported_notification_type' }, 400);
-    }
-
+    // Authorize caller's baseline status/role BEFORE reading notifications to prevent UUID oracles.
     const { data: callerProfile } = await supabase
       .from('profiles')
       .select('global_role, status')
@@ -140,35 +139,72 @@ serve(async (req) => {
 
     const callerActive = callerProfile?.status === 'active';
     const callerRole = callerProfile?.global_role;
+    if (!callerActive) {
+      return jsonResponse(req, { error: 'forbidden' }, 403);
+    }
 
+    const isAdmin = callerRole === 'admin';
+    if (!isAdmin) {
+      const { data: anyStaff } = await supabase
+        .from('project_members')
+        .select('project_id')
+        .eq('user_id', user.id)
+        .in('role', ['lead', 'exec_pm'])
+        .limit(1);
+      if (!Array.isArray(anyStaff) || anyStaff.length === 0) {
+        return jsonResponse(req, { error: 'forbidden' }, 403);
+      }
+    }
+
+    const { data: notification, error: notifError } = await supabase
+      .from('notifications')
+      .select('id, user_id, type, payload, emailed_at')
+      .eq('id', notificationId)
+      .single();
+
+    if (notifError || !notification) {
+      return jsonResponse(req, { error: 'notification_not_found' }, 404);
+    }
+
+    const isAccountNotification = ACCOUNT_TYPES.has(notification.type);
+    const isProjectNotification = PROJECT_TYPES.has(notification.type);
+    if (!isAccountNotification && !isProjectNotification) {
+      return jsonResponse(req, { error: 'unsupported_notification_type' }, 400);
+    }
+
+    // Object-level authorization BEFORE checking emailed_at state.
     if (isAccountNotification) {
-      if (!callerActive || callerRole !== 'admin') {
-        return jsonResponse({ error: 'forbidden' }, 403);
+      if (!isAdmin) {
+        return jsonResponse(req, { error: 'forbidden' }, 403);
       }
-    } else if (isProjectNotification) {
-      let allowed = callerActive && ['admin', 'exec_pm', 'lead'].includes(callerRole);
-      if (!allowed && callerActive) {
-        // Also allow active project staff once project_members exists.
-        const { data: staffRows, error: staffErr } = await supabase
-          .from('project_members')
-          .select('role')
-          .eq('user_id', user.id)
-          .in('role', ['lead', 'exec_pm'])
-          .limit(1);
-        if (!staffErr && Array.isArray(staffRows) && staffRows.length > 0) {
-          allowed = true;
-        }
+    } else if (isProjectNotification && !isAdmin) {
+      const payload = notification.payload as Record<string, unknown> | null;
+      const projectIdParse = uuidSchema.safeParse(payload?.project_id);
+      if (!projectIdParse.success) {
+        return jsonResponse(req, { error: 'forbidden' }, 403);
       }
-      if (!allowed) {
-        return jsonResponse({ error: 'forbidden' }, 403);
+      const { data: projectStaff, error: staffErr } = await supabase
+        .from('project_members')
+        .select('role')
+        .eq('project_id', projectIdParse.data)
+        .eq('user_id', user.id)
+        .in('role', ['lead', 'exec_pm'])
+        .maybeSingle();
+
+      if (staffErr || !projectStaff) {
+        return jsonResponse(req, { error: 'forbidden' }, 403);
       }
+    }
+
+    if (notification.emailed_at) {
+      return jsonResponse(req, { skipped: true, reason: 'already_emailed' });
     }
 
     const { data: authUserData, error: authUserErr } =
       await supabase.auth.admin.getUserById(notification.user_id);
     const recipientEmail = authUserData?.user?.email;
     if (authUserErr || !recipientEmail) {
-      return jsonResponse({ error: 'recipient_no_email' }, 422);
+      return jsonResponse(req, { error: 'recipient_no_email' }, 422);
     }
 
     const { data: recipientProfile } = await supabase
@@ -183,7 +219,7 @@ serve(async (req) => {
       console.log(
         `[send-email] No RESEND_API_KEY configured. Skipping "${notification.type}" for notification ${notification.id}`,
       );
-      return jsonResponse({ skipped: true, reason: 'no_resend_key' });
+      return jsonResponse(req, { skipped: true, reason: 'no_resend_key' });
     }
 
     const emailRes = await fetch('https://api.resend.com/emails', {
@@ -203,7 +239,7 @@ serve(async (req) => {
     if (!emailRes.ok) {
       const errorText = await emailRes.text();
       console.error(`[send-email] Resend error (${emailRes.status}): ${errorText}`);
-      return jsonResponse({ error: 'send_failed' }, 500);
+      return jsonResponse(req, { error: 'send_failed' }, 500);
     }
 
     const { error: updateError } = await supabase
@@ -213,13 +249,13 @@ serve(async (req) => {
 
     if (updateError) {
       console.error(`[send-email] Failed to update emailed_at: ${updateError.message}`);
-      return jsonResponse({ error: 'update_failed' }, 500);
+      return jsonResponse(req, { error: 'update_failed' }, 500);
     }
 
-    return jsonResponse({ sent: true, notification_id: notificationId });
+    return jsonResponse(req, { sent: true, notification_id: notificationId });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'unexpected_error';
     console.error(`[send-email] Unexpected error: ${message}`);
-    return jsonResponse({ error: 'internal_error' }, 500);
+    return jsonResponse(req, { error: 'internal_error' }, 500);
   }
 });

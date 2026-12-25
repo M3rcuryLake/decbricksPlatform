@@ -1,9 +1,10 @@
-// Task 1.17: export-my-data Edge Function
-// Exports only the authenticated caller's own records as JSON.
+// Task 1.17: export-my-data Edge Function (hardened)
+// Enforces AAL2 MFA & rate limits, and exports only the authenticated caller's own records as JSON.
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.7';
-import { corsHeaders, jsonResponse } from '../_shared/cors.ts';
+import { authenticateRequest, clientIp, enforceRateLimits } from '../_shared/auth.ts';
+import { corsPreflight, jsonResponse } from '../_shared/cors.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const SUPABASE_SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
@@ -20,26 +21,35 @@ async function safeQuery<T>(fn: () => Promise<{ data: T | null; error: unknown }
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders });
+    return corsPreflight(req);
   }
   if (req.method !== 'GET' && req.method !== 'POST') {
-    return jsonResponse({ error: 'method_not_allowed' }, 405);
+    return jsonResponse(req, { error: 'method_not_allowed' }, 405);
   }
 
   try {
-    const authHeader = req.headers.get('Authorization');
-    if (!authHeader?.startsWith('Bearer ')) {
-      return jsonResponse({ error: 'missing_authorization' }, 401);
-    }
-
     const service = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
 
-    const token = authHeader.slice('Bearer '.length).trim();
-    const { data: { user }, error: userError } = await service.auth.getUser(token);
-    if (userError || !user) {
-      return jsonResponse({ error: 'unauthorized' }, 401);
+    const auth = await authenticateRequest(req, service);
+    if (!auth.ok) {
+      return auth.response;
+    }
+    const { user } = auth;
+
+    const ip = clientIp(req);
+    const rl = await enforceRateLimits(
+      req,
+      service,
+      [
+        { key: `export_data:user:${user.id}`, max: 5, windowSeconds: 3600 },
+        { key: `export_data:ip:${ip}`, max: 10, windowSeconds: 3600 },
+      ],
+      'export-my-data',
+    );
+    if (!rl.ok) {
+      return rl.response;
     }
 
     const [
@@ -71,7 +81,7 @@ serve(async (req) => {
       ),
     ]);
 
-    return jsonResponse({
+    return jsonResponse(req, {
       exported_at: new Date().toISOString(),
       user: {
         id: user.id,
@@ -89,6 +99,6 @@ serve(async (req) => {
   } catch (err) {
     const message = err instanceof Error ? err.message : 'unexpected_error';
     console.error(`[export-my-data] Unexpected error: ${message}`);
-    return jsonResponse({ error: 'internal_error' }, 500);
+    return jsonResponse(req, { error: 'internal_error' }, 500);
   }
 });

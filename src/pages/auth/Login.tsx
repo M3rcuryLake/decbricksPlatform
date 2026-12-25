@@ -128,7 +128,7 @@ export default function Login() {
     }
 
     // Local dev fallback only when Edge Functions are not served and the identifier is an email.
-    if (fnError && isFunctionUnavailable(fnError) && trimmed.includes('@')) {
+    if (import.meta.env.DEV && fnError && isFunctionUnavailable(fnError) && trimmed.includes('@')) {
       const { error: fallbackError } = await supabase.auth.signInWithPassword({
         email: trimmed,
         password,
