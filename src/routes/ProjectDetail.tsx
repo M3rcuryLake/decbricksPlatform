@@ -7,9 +7,12 @@ import { Button } from '@astryxdesign/core/Button'
 import { Card } from '@astryxdesign/core/Card'
 import { Divider } from '@astryxdesign/core/Divider'
 import { EmptyState } from '@astryxdesign/core/EmptyState'
+import { Grid } from '@astryxdesign/core/Grid'
 import { Heading } from '@astryxdesign/core/Heading'
 import { Link } from '@astryxdesign/core/Link'
+import { List, ListItem } from '@astryxdesign/core/List'
 import { Section } from '@astryxdesign/core/Section'
+import { Selector } from '@astryxdesign/core/Selector'
 import { HStack, VStack } from '@astryxdesign/core/Stack'
 import { Table } from '@astryxdesign/core/Table'
 import { Text } from '@astryxdesign/core/Text'
@@ -63,6 +66,19 @@ type ProjectApplicantRow = {
   created_at: string
   has_resume: boolean
 }
+
+type SubmittedReviewRow = {
+  id: string
+  reviewee_id: string
+  rating: number
+  comment: string | null
+  created_at: string
+}
+
+const RATING_OPTIONS = ['1', '2', '3', '4', '5'].map((value) => ({
+  value,
+  label: `${value} / 5`,
+}))
 
 const APPLICATION_STATUS_META: Record<
   ApplicationStatus,
@@ -175,6 +191,13 @@ type ApplicantsState = {
   error: string | null
 }
 
+type ReviewsState = {
+  projectId: string | null
+  rows: SubmittedReviewRow[]
+  loading: boolean
+  error: string | null
+}
+
 type FeedbackMessage = {
   status: 'success' | 'error'
   message: string
@@ -218,6 +241,18 @@ export default function ProjectDetail() {
   const [decidingId, setDecidingId] = useState<string | null>(null)
   const [resumeLoadingId, setResumeLoadingId] = useState<string | null>(null)
   const [staffFeedback, setStaffFeedback] = useState<FeedbackMessage | null>(null)
+
+  const [reviewsState, setReviewsState] = useState<ReviewsState>({
+    projectId: null,
+    rows: [],
+    loading: false,
+    error: null,
+  })
+  const [revieweeId, setRevieweeId] = useState('')
+  const [reviewRating, setReviewRating] = useState('')
+  const [reviewComment, setReviewComment] = useState('')
+  const [reviewBusy, setReviewBusy] = useState(false)
+  const [reviewFeedback, setReviewFeedback] = useState<FeedbackMessage | null>(null)
 
   useEffect(() => {
     if (!slug) return
@@ -283,6 +318,12 @@ export default function ProjectDetail() {
       (isAdmin || myProjectRole === 'lead' || myProjectRole === 'exec_pm'),
   )
   const canLoadOwnApplications = Boolean(project && profile?.id && isActiveUser && !isTeamMember)
+  const canReviewProject = Boolean(
+    project &&
+      profile?.id &&
+      project.status === 'completed' &&
+      (myProjectRole === 'lead' || myProjectRole === 'exec_pm'),
+  )
 
   const refreshTeam = useCallback(async (projectId: string) => {
     const { data: teamData, error: teamError } = await supabase.rpc('list_project_team', {
@@ -330,6 +371,27 @@ export default function ProjectDetail() {
     setApplicantsState({
       projectId,
       rows: (data ?? []) as ProjectApplicantRow[],
+      loading: false,
+      error: null,
+    })
+  }, [])
+
+  const refreshReviews = useCallback(async (projectId: string, reviewerId: string) => {
+    const { data, error } = await supabase
+      .from('reviews')
+      .select('id, reviewee_id, rating, comment, created_at')
+      .eq('project_id', projectId)
+      .eq('reviewer_id', reviewerId)
+      .order('created_at', { ascending: false })
+
+    if (error) {
+      setReviewsState({ projectId, rows: [], loading: false, error: error.message })
+      return
+    }
+
+    setReviewsState({
+      projectId,
+      rows: (data ?? []) as SubmittedReviewRow[],
       loading: false,
       error: null,
     })
@@ -432,6 +494,44 @@ export default function ProjectDetail() {
       cancelled = true
     }
   }, [project, isStaff])
+
+  useEffect(() => {
+    if (!project || !profile?.id || !canReviewProject) return
+    let cancelled = false
+
+    void (async () => {
+      setReviewsState({ projectId: project.id, rows: [], loading: true, error: null })
+      const { data, error } = await supabase
+        .from('reviews')
+        .select('id, reviewee_id, rating, comment, created_at')
+        .eq('project_id', project.id)
+        .eq('reviewer_id', profile.id)
+        .order('created_at', { ascending: false })
+
+      if (cancelled) return
+
+      if (error) {
+        setReviewsState({
+          projectId: project.id,
+          rows: [],
+          loading: false,
+          error: error.message,
+        })
+        return
+      }
+
+      setReviewsState({
+        projectId: project.id,
+        rows: (data ?? []) as SubmittedReviewRow[],
+        loading: false,
+        error: null,
+      })
+    })()
+
+    return () => {
+      cancelled = true
+    }
+  }, [project, profile?.id, canReviewProject])
 
   async function handleApply() {
     if (!project || !profile?.id || applyBusy) return
@@ -554,6 +654,44 @@ export default function ProjectDetail() {
     }
   }
 
+  async function handleSubmitReview() {
+    if (!project || !profile?.id || reviewBusy) return
+    const parsedRating = Number(reviewRating)
+    if (!revieweeId) {
+      setReviewFeedback({ status: 'error', message: 'Select a team member to review.' })
+      return
+    }
+    if (!Number.isInteger(parsedRating) || parsedRating < 1 || parsedRating > 5) {
+      setReviewFeedback({ status: 'error', message: 'Select a rating from 1 to 5.' })
+      return
+    }
+
+    setReviewBusy(true)
+    setReviewFeedback(null)
+    try {
+      const { error } = await supabase.from('reviews').insert({
+        project_id: project.id,
+        reviewer_id: profile.id,
+        reviewee_id: revieweeId,
+        rating: parsedRating,
+        comment: reviewComment.trim(),
+      })
+
+      if (error) {
+        setReviewFeedback({ status: 'error', message: error.message })
+        return
+      }
+
+      setRevieweeId('')
+      setReviewRating('')
+      setReviewComment('')
+      setReviewFeedback({ status: 'success', message: 'Review submitted.' })
+      await refreshReviews(project.id, profile.id)
+    } finally {
+      setReviewBusy(false)
+    }
+  }
+
   if (!slug) {
     return <NotFoundCard />
   }
@@ -601,6 +739,22 @@ export default function ProjectDetail() {
     !hasLiveApplication
   const showPendingCard = canLoadOwnApplications && latestApplication?.status === 'pending'
   const applicantsLoaded = applicantsState.projectId === project.id && !applicantsState.loading
+  const reviewsLoaded = reviewsState.projectId === project.id && !reviewsState.loading
+  const reviewedIds = new Set(reviewsState.rows.map((review) => review.reviewee_id))
+  const reviewableMembers = profile?.id
+    ? team.filter((member) => member.user_id !== profile.id && !reviewedIds.has(member.user_id))
+    : []
+  const revieweeOptions = reviewableMembers.map((member) => ({
+    value: member.user_id,
+    label: member.full_name
+      ? member.handle
+        ? `${member.full_name} (@${member.handle})`
+        : member.full_name
+      : member.handle
+        ? `@${member.handle}`
+        : 'Member',
+  }))
+  const teamByUserId = new Map(team.map((member) => [member.user_id, member]))
 
   const applicantColumns = [
     {
@@ -912,6 +1066,136 @@ export default function ProjectDetail() {
                     />
                   }
                 />
+              )}
+            </VStack>
+          </Card>
+        )}
+
+        {canReviewProject && (
+          <Card padding={5}>
+            <VStack gap={4}>
+              <VStack gap={1}>
+                <Heading level={2}>Project Reviews</Heading>
+                <Text color="secondary">
+                  Review team members who collaborated on this completed project.
+                </Text>
+              </VStack>
+
+              {reviewFeedback && (
+                <Banner
+                  status={reviewFeedback.status}
+                  title={reviewFeedback.message}
+                  isDismissable
+                  onDismiss={() => setReviewFeedback(null)}
+                />
+              )}
+
+              {reviewsState.error ? (
+                <Banner
+                  status="error"
+                  title="Could not load your submitted reviews"
+                  description={reviewsState.error}
+                />
+              ) : !reviewsLoaded ? (
+                <Text color="secondary">Loading reviews…</Text>
+              ) : (
+                <>
+                  {revieweeOptions.length > 0 ? (
+                    <VStack gap={4}>
+                      <Grid columns={{ minWidth: 220, max: 2 }} gap={4}>
+                        <Selector
+                          label="Team member"
+                          placeholder="Select a team member"
+                          options={revieweeOptions}
+                          value={revieweeId || undefined}
+                          onChange={(val) => setRevieweeId(val ?? '')}
+                          isDisabled={reviewBusy}
+                          isRequired
+                        />
+                        <Selector
+                          label="Rating"
+                          placeholder="Select a rating"
+                          options={RATING_OPTIONS}
+                          value={reviewRating || undefined}
+                          onChange={(val) => setReviewRating(val ?? '')}
+                          isDisabled={reviewBusy}
+                          isRequired
+                        />
+                      </Grid>
+
+                      <TextArea
+                        label="Comment"
+                        isOptional
+                        description="Up to 1,000 characters."
+                        placeholder="Share constructive feedback on this contributor's work."
+                        value={reviewComment}
+                        onChange={(value) => setReviewComment(value)}
+                        rows={3}
+                        maxLength={1000}
+                        htmlMaxLength={1000}
+                        width="100%"
+                        isDisabled={reviewBusy}
+                      />
+
+                      <HStack gap={2}>
+                        <Button
+                          label="Submit review"
+                          variant="primary"
+                          isLoading={reviewBusy}
+                          isDisabled={!revieweeId || !reviewRating}
+                          onClick={() => void handleSubmitReview()}
+                        />
+                      </HStack>
+                    </VStack>
+                  ) : (
+                    <Text type="supporting" color="secondary">
+                      You have reviewed all other members on this project.
+                    </Text>
+                  )}
+
+                  <Divider />
+
+                  <VStack gap={2}>
+                    <Text type="label" color="secondary">
+                      Submitted reviews
+                    </Text>
+                    {reviewsState.rows.length > 0 ? (
+                      <List hasDividers edge="flush">
+                        {reviewsState.rows.map((review) => {
+                          const reviewee = teamByUserId.get(review.reviewee_id)
+                          const revieweeLabel = reviewee?.full_name
+                            ? reviewee.handle
+                              ? `${reviewee.full_name} (@${reviewee.handle})`
+                              : reviewee.full_name
+                            : reviewee?.handle
+                              ? `@${reviewee.handle}`
+                              : 'Team member'
+                          return (
+                            <ListItem
+                              key={review.id}
+                              label={revieweeLabel}
+                              description={
+                                <Text type="supporting" color="secondary">
+                                  {review.comment || 'No comment provided.'}
+                                </Text>
+                              }
+                              endContent={
+                                <HStack gap={2} vAlign="center">
+                                  <Badge variant="info" label={`${review.rating}/5`} />
+                                  <Text type="code" color="secondary" hasTabularNumbers>
+                                    {formatDate(review.created_at)}
+                                  </Text>
+                                </HStack>
+                              }
+                            />
+                          )
+                        })}
+                      </List>
+                    ) : (
+                      <Text color="secondary">No reviews submitted yet.</Text>
+                    )}
+                  </VStack>
+                </>
               )}
             </VStack>
           </Card>
