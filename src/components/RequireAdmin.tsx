@@ -17,6 +17,6 @@ export function RequireAdmin() {
   if (loading) return <Loading />
   if (!session) return <Navigate to="/login" replace />
   if (!profile) return <Navigate to="/status" replace />
-  if (profile.global_role !== 'admin') return <Navigate to="/status" replace />
+  if (profile.status !== 'active' || profile.global_role !== 'admin') return <Navigate to="/status" replace />
   return <Outlet />
 }

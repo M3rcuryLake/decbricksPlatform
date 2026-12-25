@@ -376,8 +376,8 @@ describe('Task 3.1: Projects schema, confidential brief vault, slot triggers, RP
       expect(draftRows, `expected ${persona} to see draft project`).toHaveLength(1)
     }
 
-    // Inactive personas see neither open nor draft projects.
-    for (const persona of ['onboarding', 'applied', 'suspended'] as Persona[]) {
+    // Onboarding and suspended personas see neither open nor draft projects.
+    for (const persona of ['onboarding', 'suspended'] as Persona[]) {
       const { data, error } = await p.clients[persona]
         .from('projects')
         .select('id')
@@ -385,6 +385,14 @@ describe('Task 3.1: Projects schema, confidential brief vault, slot triggers, RP
       expect(error).toBeNull()
       expect(data).toHaveLength(0)
     }
+
+    // Applied (unverified) contributors can browse open projects, never draft projects.
+    const { data: appliedRows, error: appErr } = await p.clients.applied
+      .from('projects')
+      .select('id')
+      .in('id', [openProjectId, draftProjectId])
+    expect(appErr).toBeNull()
+    expect(appliedRows?.map((r) => r.id)).toEqual([openProjectId])
 
     // list_project_team enforces the same visibility rules and returns minimal team fields.
     const { data: activeTeam, error: tErr } = await p.clients.active.rpc('list_project_team', {

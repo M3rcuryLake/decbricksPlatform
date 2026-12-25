@@ -16,7 +16,8 @@ import { HStack, VStack } from '@astryxdesign/core/Stack'
 import { Text } from '@astryxdesign/core/Text'
 import { TextInput } from '@astryxdesign/core/TextInput'
 import { Token } from '@astryxdesign/core/Token'
-import type { GlobalRole } from '../lib/authContext.ts'
+import { VerifiedBadge } from '../components/VerifiedBadge.tsx'
+import { useAuth, type GlobalRole } from '../lib/authContext.ts'
 import { supabase } from '../lib/supabase.ts'
 
 type SkillOption = {
@@ -85,6 +86,7 @@ function parsePageParam(raw: string | null): number {
 }
 
 export default function Contributors() {
+  const { profile } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
 
   const q = searchParams.get('q') ?? ''
@@ -244,6 +246,14 @@ export default function Contributors() {
           )}
         </HStack>
 
+        {profile && profile.status !== 'active' && (
+          <Banner
+            status="info"
+            title="Verification required for the contributor directory"
+            description="Once an admin verifies your profile, you will get a Verified badge and full access to the contributor directory."
+          />
+        )}
+
         <Section padding={4}>
           <VStack gap={4}>
             <Grid columns={{ minWidth: 220, max: 3 }} gap={4}>
@@ -376,6 +386,7 @@ export default function Contributors() {
                               >
                                 {row.full_name ?? row.handle}
                               </Link>
+                              <VerifiedBadge />
                               <Badge variant="info" label={ROLE_LABELS[row.global_role]} />
                             </HStack>
                             <Text type="code" color="secondary">

@@ -18,6 +18,7 @@ import { Text } from '@astryxdesign/core/Text'
 import { TextArea } from '@astryxdesign/core/TextArea'
 import { TextInput } from '@astryxdesign/core/TextInput'
 import { Token } from '@astryxdesign/core/Token'
+import { VerifiedBadge } from '../components/VerifiedBadge.tsx'
 import { useAuth, type GlobalRole } from '../lib/authContext.ts'
 import { LEGAL } from '../lib/legal.ts'
 import {
@@ -398,11 +399,12 @@ export default function Profile() {
             <VStack gap={1}>
               <HStack gap={2} vAlign="center" wrap="wrap">
                 <Heading level={1}>{profile.full_name ?? 'No name'}</Heading>
+                {profile.status === 'active' ? (
+                  <VerifiedBadge />
+                ) : (
+                  <Badge variant="neutral" label="Pending verification" />
+                )}
                 <Badge variant="info" label={ROLE_LABELS[profile.global_role]} />
-                <Badge
-                  variant={profile.status === 'active' ? 'success' : 'neutral'}
-                  label={profile.status}
-                />
               </HStack>
               <HStack gap={2} vAlign="center" wrap="wrap">
                 <Text type="code" color="secondary">

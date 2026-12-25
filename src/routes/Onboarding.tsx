@@ -287,7 +287,7 @@ export default function Onboarding() {
       }
 
       await refreshProfile()
-      navigate('/status')
+      navigate('/')
     } catch (unexpected) {
       setError(unexpected instanceof Error ? unexpected.message : 'Something went wrong. Try again.')
     } finally {

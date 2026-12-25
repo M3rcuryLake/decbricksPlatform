@@ -1,4 +1,5 @@
 import { Badge } from '@astryxdesign/core/Badge'
+import { Banner } from '@astryxdesign/core/Banner'
 import { Button } from '@astryxdesign/core/Button'
 import { Card } from '@astryxdesign/core/Card'
 import { Grid } from '@astryxdesign/core/Grid'
@@ -6,6 +7,7 @@ import { Heading } from '@astryxdesign/core/Heading'
 import { Section } from '@astryxdesign/core/Section'
 import { HStack, VStack } from '@astryxdesign/core/Stack'
 import { Text } from '@astryxdesign/core/Text'
+import { VerifiedBadge } from '../components/VerifiedBadge.tsx'
 import { useAuth, type GlobalRole } from '../lib/authContext.ts'
 
 const ROLE_LABELS: Record<GlobalRole, string> = {
@@ -18,6 +20,7 @@ const ROLE_LABELS: Record<GlobalRole, string> = {
 export default function Home() {
   const { profile } = useAuth()
   const roleLabel = profile ? ROLE_LABELS[profile.global_role] : 'Contributor'
+  const isVerified = profile?.status === 'active'
 
   return (
     <Section maxWidth={1080} variant="transparent" padding={0}>
@@ -27,6 +30,7 @@ export default function Home() {
             <Heading level={1}>
               {profile?.full_name ? `Welcome back, ${profile.full_name}` : 'Decbricks Contributor Platform'}
             </Heading>
+            {isVerified ? <VerifiedBadge /> : <Badge variant="neutral" label="Pending verification" />}
             <Badge variant="info" label={roleLabel} />
           </HStack>
           <Text color="secondary">
@@ -36,6 +40,25 @@ export default function Home() {
             </Text>
           </Text>
         </VStack>
+
+        {profile?.status === 'applied' && (
+          <Banner
+            status="info"
+            title="Profile pending verification"
+            description="You can explore the dashboard and browse projects now. Once an admin verifies your profile, you will get a Verified badge and can apply to open projects."
+          />
+        )}
+
+        {profile?.status === 'rejected' && (
+          <VStack gap={2} hAlign="start">
+            <Banner
+              status="warning"
+              title="Verification needs an update"
+              description="Your previous submission was not verified yet. Update your onboarding details and resubmit to unlock project applications."
+            />
+            <Button label="Update onboarding" variant="secondary" href="/onboarding" />
+          </VStack>
+        )}
 
         <Grid columns={{ minWidth: 260, max: 3 }} gap={4}>
           <Card padding={5}>

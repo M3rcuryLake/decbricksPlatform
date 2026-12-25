@@ -1,6 +1,6 @@
 import { Navigate, Outlet } from 'react-router'
 import { useAuth } from '../lib/authContext.ts'
-import { destinationForStatus } from '../lib/statusRouting.ts'
+import { canAccessDashboard, destinationForStatus } from '../lib/statusRouting.ts'
 
 // Re-exported for route configuration.
 export { RequireAdmin } from './RequireAdmin.tsx'
@@ -22,13 +22,13 @@ export function RequireSession() {
   return <Outlet />
 }
 
-// Signed in and active. Used by the app itself.
+// Signed in and allowed into the dashboard (verified or awaiting verification; suspended blocked).
 export function RequireActive() {
   const { session, profile, loading } = useAuth()
 
   if (loading) return <Loading />
   if (!session) return <Navigate to="/login" replace />
   if (!profile) return <Navigate to="/status" replace />
-  if (profile.status !== 'active') return <Navigate to={destinationForStatus(profile.status)} replace />
+  if (!canAccessDashboard(profile.status)) return <Navigate to={destinationForStatus(profile.status)} replace />
   return <Outlet />
 }

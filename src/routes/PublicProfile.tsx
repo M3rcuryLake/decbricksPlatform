@@ -12,6 +12,7 @@ import { Section } from '@astryxdesign/core/Section'
 import { HStack, VStack } from '@astryxdesign/core/Stack'
 import { Text } from '@astryxdesign/core/Text'
 import { Token } from '@astryxdesign/core/Token'
+import { VerifiedBadge } from '../components/VerifiedBadge.tsx'
 import type { GlobalRole } from '../lib/authContext.ts'
 import { supabase } from '../lib/supabase.ts'
 
@@ -167,6 +168,7 @@ export default function PublicProfile() {
           <VStack gap={1}>
             <HStack gap={2} vAlign="center" wrap="wrap">
               <Heading level={1}>{member.full_name ?? member.handle}</Heading>
+              <VerifiedBadge />
               <Badge variant="info" label={ROLE_LABELS[member.global_role]} />
             </HStack>
             <HStack gap={2} vAlign="center" wrap="wrap">

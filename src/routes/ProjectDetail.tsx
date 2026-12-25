@@ -949,6 +949,14 @@ export default function ProjectDetail() {
           </VStack>
         </Section>
 
+        {!isActiveUser && !isTeamMember && project.status === 'open' && (
+          <Banner
+            status="info"
+            title="Verification required to apply"
+            description="You can browse open projects now. Once an admin verifies your profile, you will receive a Verified badge and can submit project applications."
+          />
+        )}
+
         {canLoadOwnApplications && ownAppsState.error && (
           <Banner
             status="error"
