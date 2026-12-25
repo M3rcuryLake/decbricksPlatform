@@ -19,7 +19,8 @@ import { Token } from '@astryxdesign/core/Token'
 import { UsersIcon } from '@/components/icons/EmptyIcons.tsx'
 import { CardGridSkeleton } from '@/components/ui/Skeletons.tsx'
 import { VerifiedBadge } from '@/components/ui/VerifiedBadge.tsx'
-import { useAuth, type GlobalRole } from '@/lib/authContext.ts'
+import { useAuth, type AvailabilityStatus, type GlobalRole } from '@/lib/authContext.ts'
+import { AVAILABILITY_META } from '@/lib/skillMatch.ts'
 import { supabase } from '@/lib/supabase.ts'
 
 type SkillOption = {
@@ -43,6 +44,8 @@ type DirectoryRow = {
   github_verified: boolean
   achievements: string | null
   skills: string[] | null
+  availability: AvailabilityStatus | null
+  weekly_hours: number | null
   created_at: string
   total_count: number
 }
@@ -66,6 +69,17 @@ const YEAR_OPTIONS = [
   { value: '5', label: 'Year 5' },
   { value: '6', label: 'Year 6' },
 ]
+
+const AVAILABILITY_FILTER_OPTIONS = [
+  { value: 'all', label: 'Any availability' },
+  { value: 'available', label: 'Available' },
+  { value: 'busy', label: 'Busy' },
+  { value: 'unavailable', label: 'Unavailable' },
+]
+
+function parseAvailabilityParam(raw: string | null): AvailabilityStatus | null {
+  return raw === 'available' || raw === 'busy' || raw === 'unavailable' ? raw : null
+}
 
 function parseSkillsParam(raw: string | null): string[] {
   if (!raw) return []
@@ -94,11 +108,13 @@ export default function Contributors() {
   const q = searchParams.get('q') ?? ''
   const university = searchParams.get('university') ?? ''
   const yearParam = searchParams.get('year') ?? ''
+  const availabilityParam = searchParams.get('availability') ?? ''
   const skillsParam = searchParams.get('skills') ?? ''
   const page = parsePageParam(searchParams.get('page'))
 
   const selectedSkills = parseSkillsParam(skillsParam)
   const parsedYear = parseYearParam(yearParam)
+  const parsedAvailability = parseAvailabilityParam(availabilityParam)
 
   const [availableSkills, setAvailableSkills] = useState<SkillOption[]>([])
   const [showAllSkills, setShowAllSkills] = useState(false)
@@ -139,6 +155,7 @@ export default function Contributors() {
           p_skills: skillsList.length > 0 ? skillsList : null,
           p_university: trimmedUni || null,
           p_year: parsedYear,
+          p_availability: parsedAvailability,
           p_limit: PAGE_SIZE,
           p_offset: offset,
         })
@@ -163,7 +180,7 @@ export default function Contributors() {
       cancelled = true
       clearTimeout(timer)
     }
-  }, [q, university, skillsParam, parsedYear, page])
+  }, [q, university, skillsParam, parsedYear, parsedAvailability, page])
 
   function updateParams(mutator: (next: URLSearchParams) => void, resetPage = true) {
     const next = new URLSearchParams(searchParams)
@@ -195,6 +212,13 @@ export default function Contributors() {
     })
   }
 
+  function handleAvailabilityChange(val: string | null) {
+    updateParams((next) => {
+      if (!val || val === 'all') next.delete('availability')
+      else next.set('availability', val)
+    })
+  }
+
   function toggleSkill(skillName: string) {
     updateParams((next) => {
       const current = parseSkillsParam(next.get('skills'))
@@ -220,6 +244,7 @@ export default function Contributors() {
     q.trim().length > 0 ||
     university.trim().length > 0 ||
     parsedYear !== null ||
+    parsedAvailability !== null ||
     selectedSkills.length > 0
 
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
@@ -262,7 +287,7 @@ export default function Contributors() {
 
         <Card padding={4}>
           <VStack gap={4}>
-            <Grid columns={{ minWidth: 220, max: 3 }} gap={4}>
+            <Grid columns={{ minWidth: 200, max: 4 }} gap={4}>
               <TextInput
                 label="Search"
                 type="search"
@@ -283,6 +308,12 @@ export default function Contributors() {
                 value={parsedYear ? String(parsedYear) : 'all'}
                 options={YEAR_OPTIONS}
                 onChange={handleYearChange}
+              />
+              <Selector
+                label="Availability"
+                value={parsedAvailability ?? 'all'}
+                options={AVAILABILITY_FILTER_OPTIONS}
+                onChange={handleAvailabilityChange}
               />
             </Grid>
 
@@ -397,6 +428,16 @@ export default function Contributors() {
                               </Link>
                               <VerifiedBadge />
                               <Badge variant="info" label={ROLE_LABELS[row.global_role]} />
+                              {row.availability && (
+                                <Badge
+                                  variant={AVAILABILITY_META[row.availability].variant}
+                                  label={
+                                    row.weekly_hours !== null && row.weekly_hours !== undefined
+                                      ? `${AVAILABILITY_META[row.availability].label} · ${row.weekly_hours}h/wk`
+                                      : AVAILABILITY_META[row.availability].label
+                                  }
+                                />
+                              )}
                             </HStack>
                             <Text type="code" color="secondary">
                               @{row.handle}

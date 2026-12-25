@@ -6,7 +6,7 @@ import { supabase } from './supabase.ts'
 type LoadedProfile = { userId: string; data: OwnProfile | null }
 
 const PROFILE_SELECT =
-  'id, handle, full_name, avatar_url, bio, university, course, year, grad_year, linkedin_url, github_url, achievements, hidden_fields, directory_visible, global_role, status, created_at'
+  'id, handle, full_name, avatar_url, bio, university, course, year, grad_year, linkedin_url, github_url, achievements, hidden_fields, directory_visible, availability, weekly_hours, status_reason, global_role, status, created_at'
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)

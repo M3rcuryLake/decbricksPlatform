@@ -241,7 +241,11 @@ export default function Home() {
             <Banner
               status="warning"
               title="Verification needs an update"
-              description="Your previous submission was not verified yet. Update your onboarding details and resubmit to unlock project applications."
+              description={
+                profile.status_reason
+                  ? `Reviewer note: ${profile.status_reason} — Update your onboarding details and resubmit to unlock project applications.`
+                  : 'Your previous submission was not verified yet. Update your onboarding details and resubmit to unlock project applications.'
+              }
             />
             <Button label="Update onboarding" variant="secondary" href="/onboarding" />
           </VStack>

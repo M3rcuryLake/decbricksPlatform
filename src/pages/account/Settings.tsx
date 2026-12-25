@@ -10,6 +10,7 @@ import { Heading } from '@astryxdesign/core/Heading'
 import { List, ListItem } from '@astryxdesign/core/List'
 import { Section } from '@astryxdesign/core/Section'
 import { HStack, VStack } from '@astryxdesign/core/Stack'
+import { Switch } from '@astryxdesign/core/Switch'
 import { Text } from '@astryxdesign/core/Text'
 import { TextInput } from '@astryxdesign/core/TextInput'
 import { useToast } from '@astryxdesign/core/Toast'
@@ -49,6 +50,13 @@ export default function Settings() {
   const [deleteConfirm, setDeleteConfirm] = useState('')
   const [deleteBusy, setDeleteBusy] = useState(false)
 
+  const [notifPrefs, setNotifPrefs] = useState({
+    in_app_project_opened: true,
+    email_project_opened: true,
+    email_application_updates: true,
+  })
+  const [notifPrefsBusy, setNotifPrefsBusy] = useState(false)
+
   const [error, setError] = useState<string | null>(null)
 
   async function refreshFactors() {
@@ -69,10 +77,53 @@ export default function Settings() {
       }
       setMfaLoading(false)
     })
+
+    const uid = session?.user.id
+    if (uid) {
+      void supabase
+        .from('notification_preferences')
+        .select('in_app_project_opened, email_project_opened, email_application_updates')
+        .eq('user_id', uid)
+        .maybeSingle()
+        .then(({ data }) => {
+          if (cancelled || !data) return
+          setNotifPrefs({
+            in_app_project_opened: Boolean(data.in_app_project_opened),
+            email_project_opened: Boolean(data.email_project_opened),
+            email_application_updates: Boolean(data.email_application_updates),
+          })
+        })
+    }
+
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [session?.user.id])
+
+  async function updateNotifPref(
+    key: 'in_app_project_opened' | 'email_project_opened' | 'email_application_updates',
+    nextVal: boolean,
+  ) {
+    const uid = session?.user.id
+    if (!uid) return
+    const prev = notifPrefs
+    const updated = { ...notifPrefs, [key]: nextVal }
+    setNotifPrefs(updated)
+    setNotifPrefsBusy(true)
+    try {
+      const { error: upsertErr } = await supabase
+        .from('notification_preferences')
+        .upsert({ user_id: uid, ...updated, updated_at: new Date().toISOString() })
+      if (upsertErr) {
+        setNotifPrefs(prev)
+        showToast({ body: upsertErr.message, type: 'error', uniqueID: 'notif-pref' })
+        return
+      }
+      showToast({ body: 'Notification preferences saved', uniqueID: 'notif-pref' })
+    } finally {
+      setNotifPrefsBusy(false)
+    }
+  }
 
   async function handleLinkProvider(provider: 'github' | 'google') {
     setError(null)
@@ -390,6 +441,35 @@ export default function Settings() {
                 />
               </HStack>
             )}
+          </VStack>
+        </Section>
+
+        <Section padding={5}>
+          <VStack gap={4}>
+            <Heading level={2}>Notification preferences</Heading>
+            <Text color="secondary">
+              Control which project and application updates you receive. Project announcements never
+              include confidential brief content.
+            </Text>
+            <Switch
+              label="In-app alerts when matching projects open"
+              description="Notify me when an open project matches one or more of my listed skills."
+              value={notifPrefs.in_app_project_opened}
+              isDisabled={notifPrefsBusy}
+              onChange={(val) => void updateNotifPref('in_app_project_opened', val)}
+            />
+            <Switch
+              label="Email alerts for open projects"
+              value={notifPrefs.email_project_opened}
+              isDisabled={notifPrefsBusy}
+              onChange={(val) => void updateNotifPref('email_project_opened', val)}
+            />
+            <Switch
+              label="Email updates for application decisions"
+              value={notifPrefs.email_application_updates}
+              isDisabled={notifPrefsBusy}
+              onChange={(val) => void updateNotifPref('email_application_updates', val)}
+            />
           </VStack>
         </Section>
 

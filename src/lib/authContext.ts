@@ -3,6 +3,7 @@ import type { Session } from '@supabase/supabase-js'
 import type { AccountStatus } from './statusRouting.ts'
 
 export type GlobalRole = 'contributor' | 'lead' | 'exec_pm' | 'admin'
+export type AvailabilityStatus = 'available' | 'busy' | 'unavailable'
 
 export type OwnProfile = {
   id: string
@@ -19,6 +20,9 @@ export type OwnProfile = {
   achievements: string | null
   hidden_fields?: string[] | null
   directory_visible?: boolean
+  availability?: AvailabilityStatus
+  weekly_hours?: number | null
+  status_reason?: string | null
   is_finance_admin?: boolean
   global_role: GlobalRole
   status: AccountStatus

@@ -19,6 +19,7 @@ import { FileTextIcon } from '@/components/icons/NavIcons.tsx'
 import { TableSkeleton } from '@/components/ui/Skeletons.tsx'
 import { validStatusTransitions } from '@/lib/adminTransitions.ts'
 import { useAuth, type GlobalRole } from '@/lib/authContext.ts'
+import { downloadCsv } from '@/lib/csvExport.ts'
 import type { AccountStatus } from '@/lib/statusRouting.ts'
 import { supabase } from '@/lib/supabase.ts'
 
@@ -90,6 +91,8 @@ export default function AdminUsers() {
   const [confirmTarget, setConfirmTarget] = useState<ConfirmStatusTarget | null>(null)
   const [reason, setReason] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [bulkApproveOpen, setBulkApproveOpen] = useState(false)
+  const [bulkApproveBusy, setBulkApproveBusy] = useState(false)
   const [resumeLoadingId, setResumeLoadingId] = useState<string | null>(null)
 
   useEffect(() => {
@@ -397,15 +400,102 @@ export default function AdminUsers() {
     />
   )
 
+  const pendingInView = useMemo(
+    () => filteredUsers.filter((u) => u.status === 'applied' && u.id !== profile?.id),
+    [filteredUsers, profile?.id],
+  )
+
+  function handleExportUsersCsv() {
+    downloadCsv(
+      `decbricks-users-${new Date().toISOString().slice(0, 10)}.csv`,
+      ['ID', 'Handle', 'Full Name', 'University', 'Course', 'Year', 'Role', 'Status'],
+      filteredUsers.map((u) => [
+        u.id,
+        u.handle ?? '',
+        u.full_name ?? '',
+        u.university ?? '',
+        u.course ?? '',
+        u.year ?? '',
+        u.global_role,
+        u.status,
+      ]),
+    )
+    showToast({ body: `Exported ${filteredUsers.length} users`, uniqueID: 'admin-users-csv' })
+  }
+
+  async function handleBulkApprove() {
+    if (pendingInView.length === 0) return
+    setBulkApproveBusy(true)
+    setError(null)
+    let approved = 0
+    let failed = 0
+
+    for (const targetUser of pendingInView) {
+      const { data: notificationId, error: rpcError } = await supabase.rpc('admin_set_status', {
+        target_user: targetUser.id,
+        new_status: 'active',
+        reason: null,
+      })
+      if (rpcError) {
+        failed += 1
+        continue
+      }
+      approved += 1
+      setUsers((prev) =>
+        prev.map((u) => (u.id === targetUser.id ? { ...u, status: 'active' } : u)),
+      )
+      if (typeof notificationId === 'string' && notificationId.length > 0) {
+        try {
+          await supabase.functions.invoke('send-email', {
+            body: { notification_id: notificationId },
+          })
+        } catch {
+          // Best-effort email dispatch
+        }
+      }
+    }
+
+    setBulkApproveBusy(false)
+    setBulkApproveOpen(false)
+    showToast({
+      body:
+        failed > 0
+          ? `Approved ${approved} contributors (${failed} failed).`
+          : `Approved ${approved} pending contributors.`,
+      ...(failed > 0 ? { type: 'error' as const } : {}),
+      uniqueID: 'admin-bulk-approve',
+    })
+  }
+
   return (
     <Section width="100%" variant="transparent" padding={0}>
       <VStack gap={8}>
-        <VStack gap={1}>
-          <Heading level={1}>Users</Heading>
-          <Text color="secondary">
-            Review contributor applications, manage account status, and assign global roles.
-          </Text>
-        </VStack>
+        <HStack gap={4} hAlign="between" vAlign="end" wrap="wrap">
+          <VStack gap={1}>
+            <Heading level={1}>Users</Heading>
+            <Text color="secondary">
+              Review contributor applications, manage account status, and assign global roles.
+            </Text>
+          </VStack>
+          <HStack gap={2} wrap="wrap">
+            {pendingInView.length > 0 && (
+              <Button
+                label={`Approve pending (${pendingInView.length})`}
+                size="sm"
+                variant="primary"
+                isDisabled={bulkApproveBusy}
+                onClick={() => setBulkApproveOpen(true)}
+              />
+            )}
+            <Button
+              label="Export CSV"
+              size="sm"
+              variant="secondary"
+              isDisabled={loading || filteredUsers.length === 0}
+              onClick={handleExportUsersCsv}
+            />
+          </HStack>
+        </HStack>
 
         <Card padding={4}>
           <HStack gap={3} hAlign="between" vAlign="center" wrap="wrap">
@@ -628,6 +718,39 @@ export default function AdminUsers() {
             </HStack>
           </VStack>
         )}
+      </Dialog>
+      <Dialog
+        isOpen={bulkApproveOpen}
+        onOpenChange={(open) => {
+          if (!open && !bulkApproveBusy) setBulkApproveOpen(false)
+        }}
+        purpose="form"
+        width={460}
+        padding={5}
+      >
+        <VStack gap={4}>
+          <DialogHeader
+            title={`Approve ${pendingInView.length} pending contributors?`}
+            subtitle="Each approved contributor receives a Verified badge, audit log entry, and approval notification."
+            onOpenChange={(open) => {
+              if (!open && !bulkApproveBusy) setBulkApproveOpen(false)
+            }}
+          />
+          <HStack gap={2} hAlign="end">
+            <Button
+              label="Cancel"
+              variant="secondary"
+              isDisabled={bulkApproveBusy}
+              onClick={() => setBulkApproveOpen(false)}
+            />
+            <Button
+              label={`Approve ${pendingInView.length}`}
+              variant="primary"
+              isLoading={bulkApproveBusy}
+              onClick={() => void handleBulkApprove()}
+            />
+          </HStack>
+        </VStack>
       </Dialog>
     </Section>
   )

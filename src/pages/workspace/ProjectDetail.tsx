@@ -22,7 +22,9 @@ import { useToast } from '@astryxdesign/core/Toast'
 import { Token } from '@astryxdesign/core/Token'
 import { ClipboardIcon } from '@/components/icons/EmptyIcons.tsx'
 import { DetailPageSkeleton, ListSkeleton, TableSkeleton } from '@/components/ui/Skeletons.tsx'
-import { useAuth } from '@/lib/authContext.ts'
+import { ProjectMilestonesCard } from '@/components/workspace/ProjectMilestonesCard.tsx'
+import { useAuth, type AvailabilityStatus } from '@/lib/authContext.ts'
+import { AVAILABILITY_META, computeSkillMatch } from '@/lib/skillMatch.ts'
 import { supabase } from '@/lib/supabase.ts'
 
 type ProjectStatus = 'draft' | 'open' | 'in_progress' | 'paused' | 'completed'
@@ -69,6 +71,10 @@ type ProjectApplicantRow = {
   status: ApplicationStatus
   created_at: string
   has_resume: boolean
+  availability?: AvailabilityStatus | null
+  weekly_hours?: number | null
+  active_project_count?: number | null
+  skills?: string[] | null
 }
 
 type SubmittedReviewRow = {
@@ -822,20 +828,40 @@ export default function ProjectDetail() {
       header: 'Applicant',
       renderCell: (row: ProjectApplicantRow) => {
         const displayName = row.full_name ?? (row.handle ? `@${row.handle}` : 'Applicant')
+        const availMeta = row.availability ? AVAILABILITY_META[row.availability] : null
+        const match = computeSkillMatch(project.tech_stack, row.skills)
         return (
-          <VStack gap={0.5}>
-            {row.handle ? (
-              <Link href={`/u/${row.handle}`} weight="semibold" color="primary">
-                {row.full_name ?? `@${row.handle}`}
-              </Link>
-            ) : (
-              <Text weight="semibold">{displayName}</Text>
-            )}
-            {row.handle && (
-              <Text type="code" color="secondary">
-                @{row.handle}
+          <VStack gap={1}>
+            <HStack gap={1.5} vAlign="center" wrap="wrap">
+              {row.handle ? (
+                <Link href={`/u/${row.handle}`} weight="semibold" color="primary">
+                  {row.full_name ?? `@${row.handle}`}
+                </Link>
+              ) : (
+                <Text weight="semibold">{displayName}</Text>
+              )}
+              {availMeta && <Badge variant={availMeta.variant} label={availMeta.label} />}
+            </HStack>
+            <HStack gap={2} vAlign="center" wrap="wrap">
+              {row.handle && (
+                <Text type="code" color="secondary">
+                  @{row.handle}
+                </Text>
+              )}
+              {row.weekly_hours !== null && row.weekly_hours !== undefined && (
+                <Text type="supporting" color="secondary" hasTabularNumbers>
+                  {row.weekly_hours}h/wk
+                </Text>
+              )}
+              <Text type="supporting" color="secondary" hasTabularNumbers>
+                {Number(row.active_project_count ?? 0)} active
               </Text>
-            )}
+              {match.total > 0 && (
+                <Text type="code" color="secondary" hasTabularNumbers>
+                  {match.matched}/{match.total} stack
+                </Text>
+              )}
+            </HStack>
           </VStack>
         )
       },
@@ -1336,6 +1362,15 @@ export default function ProjectDetail() {
               )}
             </VStack>
           </Card>
+        )}
+
+        {canReadBrief && profile?.id && (
+          <ProjectMilestonesCard
+            projectId={project.id}
+            currentUserId={profile.id}
+            isManager={isStaff}
+            team={team}
+          />
         )}
 
         {canReadBrief ? (

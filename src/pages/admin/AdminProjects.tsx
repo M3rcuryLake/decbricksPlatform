@@ -3,6 +3,7 @@ import { Badge } from '@astryxdesign/core/Badge'
 import { Banner } from '@astryxdesign/core/Banner'
 import { Button } from '@astryxdesign/core/Button'
 import { Card } from '@astryxdesign/core/Card'
+import { CheckboxInput } from '@astryxdesign/core/CheckboxInput'
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog'
 import { EmptyState } from '@astryxdesign/core/EmptyState'
 import { Heading } from '@astryxdesign/core/Heading'
@@ -151,6 +152,7 @@ export default function AdminProjects() {
   const [editSlots, setEditSlots] = useState('3')
   const [editLeadId, setEditLeadId] = useState<string | null>(null)
   const [editEpmId, setEditEpmId] = useState<string | null>(null)
+  const [notifyMatchingOnSave, setNotifyMatchingOnSave] = useState(false)
   const [editError, setEditError] = useState<string | null>(null)
   const [savingEdit, setSavingEdit] = useState(false)
 
@@ -342,6 +344,7 @@ export default function AdminProjects() {
     setEditSlots(String(project.member_slots))
     setEditLeadId(currentLead?.user_id ?? null)
     setEditEpmId(currentEpm?.user_id ?? null)
+    setNotifyMatchingOnSave(false)
     setEditError(null)
   }
 
@@ -449,6 +452,28 @@ export default function AdminProjects() {
         if (upsertEpmErr) {
           setEditError(upsertEpmErr.message)
           showToast({ body: upsertEpmErr.message, type: 'error', uniqueID: 'admin-project-err' })
+          return
+        }
+      }
+
+      if (editStatus === 'open' && notifyMatchingOnSave) {
+        const { data: notifiedCount, error: notifyErr } = await supabase.rpc(
+          'notify_project_opened',
+          { p_project: editProject.id },
+        )
+        if (notifyErr) {
+          showToast({ body: notifyErr.message, type: 'error', uniqueID: 'admin-project-notify' })
+        } else {
+          const count = Number(notifiedCount ?? 0)
+          showToast({
+            body:
+              count > 0
+                ? `Updated "${trimmedTitle}" and notified ${count} matching contributors.`
+                : `Updated "${trimmedTitle}" (no new matching contributors to notify).`,
+            uniqueID: 'admin-project-ok',
+          })
+          setEditProject(null)
+          await loadProjectsAndTeam()
           return
         }
       }
@@ -967,7 +992,13 @@ export default function AdminProjects() {
                 value={editStatus}
                 options={STATUS_OPTIONS}
                 onChange={(val) => {
-                  if (val) setEditStatus(val as ProjectStatus)
+                  if (val) {
+                    const nextStatus = val as ProjectStatus
+                    setEditStatus(nextStatus)
+                    if (editProject.status === 'draft' && nextStatus === 'open') {
+                      setNotifyMatchingOnSave(true)
+                    }
+                  }
                 }}
               />
               <TextInput
@@ -1020,6 +1051,15 @@ export default function AdminProjects() {
                 onChange={setEditEpmId}
               />
             </HStack>
+
+            {editStatus === 'open' && (
+              <CheckboxInput
+                label="Notify matching verified contributors"
+                description="Sends an in-app project_opened notification (title + link only) to opted-in active contributors matching the tech stack."
+                value={notifyMatchingOnSave}
+                onChange={setNotifyMatchingOnSave}
+              />
+            )}
 
             <HStack gap={2} hAlign="end">
               <Button
@@ -1077,6 +1117,15 @@ export default function AdminProjects() {
               isDisabled={briefLoading || briefSaving}
               placeholder="Enter confidential project brief…"
             />
+
+            {editStatus === 'open' && (
+              <CheckboxInput
+                label="Notify matching verified contributors"
+                description="Sends an in-app project_opened notification (title + link only) to opted-in active contributors matching the tech stack."
+                value={notifyMatchingOnSave}
+                onChange={setNotifyMatchingOnSave}
+              />
+            )}
 
             <HStack gap={2} hAlign="end">
               <Button

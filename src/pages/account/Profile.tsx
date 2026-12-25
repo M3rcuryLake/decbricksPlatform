@@ -24,7 +24,7 @@ import { useToast } from '@astryxdesign/core/Toast'
 import { GitHubIcon, LinkedInIcon } from '@/components/icons/NavIcons.tsx'
 import { DetailPageSkeleton } from '@/components/ui/Skeletons.tsx'
 import { VerifiedBadge } from '@/components/ui/VerifiedBadge.tsx'
-import { useAuth, type GlobalRole } from '@/lib/authContext.ts'
+import { useAuth, type AvailabilityStatus, type GlobalRole } from '@/lib/authContext.ts'
 import { LEGAL } from '@/lib/legal.ts'
 import {
   GITHUB_PATTERN,
@@ -32,7 +32,16 @@ import {
   MAX_RESUME_BYTES,
   validateResumeFile,
 } from '@/lib/onboardingValidation.ts'
+import { AVAILABILITY_META, AVAILABILITY_OPTIONS } from '@/lib/skillMatch.ts'
 import { supabase } from '@/lib/supabase.ts'
+
+type ContributorSummary = {
+  completed_projects: number
+  active_projects: number
+  review_count: number
+  avg_rating: number | null
+  shipped_projects: Array<{ title: string; slug: string; role: string }>
+}
 
 type Skill = { id: number; name: string }
 
@@ -53,6 +62,8 @@ type HideableField =
   | 'github_url'
   | 'achievements'
   | 'skills'
+  | 'availability'
+  | 'weekly_hours'
 
 type EditFormState = {
   bio: string
@@ -63,6 +74,8 @@ type EditFormState = {
   linkedin_url: string
   github_url: string
   achievements: string
+  availability: AvailabilityStatus
+  weekly_hours: string
 }
 
 const ROLE_LABELS: Record<GlobalRole, string> = {
@@ -92,6 +105,7 @@ export default function Profile() {
   const [skillBusy, setSkillBusy] = useState(false)
 
   const [reviews, setReviews] = useState<ReviewRow[]>([])
+  const [summary, setSummary] = useState<ContributorSummary | null>(null)
 
   const [resumeFile, setResumeFile] = useState<File | null>(null)
   const [resumeUploaded, setResumeUploaded] = useState(false)
@@ -116,6 +130,8 @@ export default function Profile() {
     linkedin_url: profile?.linkedin_url ?? '',
     github_url: profile?.github_url ?? '',
     achievements: profile?.achievements ?? '',
+    availability: profile?.availability ?? 'available',
+    weekly_hours: profile?.weekly_hours !== null && profile?.weekly_hours !== undefined ? String(profile.weekly_hours) : '',
   })
 
   function seedFromProfile() {
@@ -131,6 +147,11 @@ export default function Profile() {
       linkedin_url: profile.linkedin_url ?? '',
       github_url: profile.github_url ?? '',
       achievements: profile.achievements ?? '',
+      availability: profile.availability ?? 'available',
+      weekly_hours:
+        profile.weekly_hours !== null && profile.weekly_hours !== undefined
+          ? String(profile.weekly_hours)
+          : '',
     })
   }
 
@@ -139,7 +160,7 @@ export default function Profile() {
 
     let cancelled = false
     void (async () => {
-      const [skillsRes, mineRes, resumeRes, reviewsRes] = await Promise.all([
+      const [skillsRes, mineRes, resumeRes, reviewsRes, summaryRes] = await Promise.all([
         supabase.from('skills').select('id, name').order('name'),
         supabase.from('profile_skills').select('skill_id').eq('user_id', userId),
         supabase.from('resumes').select('storage_path').eq('user_id', userId).maybeSingle(),
@@ -148,6 +169,9 @@ export default function Profile() {
           .select('id, rating, comment, created_at')
           .eq('reviewee_id', userId)
           .order('created_at', { ascending: false }),
+        profile?.handle
+          ? supabase.rpc('get_contributor_summary', { p_handle: profile.handle })
+          : Promise.resolve({ data: null, error: null }),
       ])
       if (cancelled) return
 
@@ -158,12 +182,22 @@ export default function Profile() {
       if (!reviewsRes.error && reviewsRes.data) {
         setReviews(reviewsRes.data as ReviewRow[])
       }
+      if (!summaryRes.error && Array.isArray(summaryRes.data) && summaryRes.data[0]) {
+        const row = summaryRes.data[0] as ContributorSummary
+        setSummary({
+          completed_projects: Number(row.completed_projects ?? 0),
+          active_projects: Number(row.active_projects ?? 0),
+          review_count: Number(row.review_count ?? 0),
+          avg_rating: row.avg_rating !== null ? Number(row.avg_rating) : null,
+          shipped_projects: Array.isArray(row.shipped_projects) ? row.shipped_projects : [],
+        })
+      }
     })()
 
     return () => {
       cancelled = true
     }
-  }, [userId])
+  }, [userId, profile?.handle])
 
   if (!profile) {
     return <DetailPageSkeleton />
@@ -350,6 +384,16 @@ export default function Profile() {
       return
     }
 
+    const parsedHours =
+      form.weekly_hours.trim() === '' ? null : Number.parseInt(form.weekly_hours.trim(), 10)
+    if (
+      parsedHours !== null &&
+      (!Number.isInteger(parsedHours) || parsedHours < 0 || parsedHours > 60)
+    ) {
+      setError('Weekly hours must be a whole number between 0 and 60.')
+      return
+    }
+
     setSaving(true)
     try {
       const { error: updateError } = await supabase
@@ -363,6 +407,8 @@ export default function Profile() {
           linkedin_url: linkedin || null,
           github_url: github || null,
           achievements: form.achievements.trim() || null,
+          availability: form.availability,
+          weekly_hours: parsedHours,
           hidden_fields: hiddenFields,
         })
         .eq('id', userId)
@@ -411,6 +457,16 @@ export default function Profile() {
                     <Badge variant="neutral" label="Pending verification" />
                   )}
                   <Badge variant="info" label={ROLE_LABELS[profile.global_role]} />
+                  {profile.availability && (
+                    <Badge
+                      variant={AVAILABILITY_META[profile.availability].variant}
+                      label={
+                        profile.weekly_hours !== null && profile.weekly_hours !== undefined
+                          ? `${AVAILABILITY_META[profile.availability].label} · ${profile.weekly_hours}h/wk`
+                          : AVAILABILITY_META[profile.availability].label
+                      }
+                    />
+                  )}
                 </HStack>
                 <HStack gap={2} vAlign="center" wrap="wrap">
                   <Text type="code" color="secondary">
@@ -474,6 +530,41 @@ export default function Profile() {
                   isLoading={directoryBusy}
                   onChange={(nextVal) => void handleDirectoryToggle(nextVal)}
                 />
+                <Grid columns={{ minWidth: 240, max: 2 }} gap={4}>
+                  <VStack gap={2}>
+                    <Selector
+                      label="Availability"
+                      value={form.availability}
+                      options={AVAILABILITY_OPTIONS}
+                      onChange={(val) => {
+                        if (val) setField('availability', val as AvailabilityStatus)
+                      }}
+                    />
+                    <CheckboxInput
+                      label="Hide availability from directory"
+                      size="sm"
+                      value={isFieldHidden('availability')}
+                      onChange={(checked) => toggleHiddenField('availability', checked)}
+                    />
+                  </VStack>
+                  <VStack gap={2}>
+                    <TextInput
+                      label="Weekly capacity (hours)"
+                      isOptional
+                      inputMode="numeric"
+                      placeholder="e.g. 12"
+                      description="0 to 60 hours/week."
+                      value={form.weekly_hours}
+                      onChange={(val) => setField('weekly_hours', val)}
+                    />
+                    <CheckboxInput
+                      label="Hide weekly hours from directory"
+                      size="sm"
+                      value={isFieldHidden('weekly_hours')}
+                      onChange={(checked) => toggleHiddenField('weekly_hours', checked)}
+                    />
+                  </VStack>
+                </Grid>
               </VStack>
             </Section>
 
@@ -770,6 +861,54 @@ export default function Profile() {
                   )}
                 </VStack>
               </Card>
+
+              {summary && (
+                <Card padding={5}>
+                  <VStack gap={4}>
+                    <Heading level={2}>Shipped track record</Heading>
+                    <Grid columns={{ minWidth: 120, max: 3 }} gap={3}>
+                      <VStack gap={0.5}>
+                        <Text type="label" color="secondary">
+                          Completed
+                        </Text>
+                        <Text className="kpi-value">{summary.completed_projects}</Text>
+                      </VStack>
+                      <VStack gap={0.5}>
+                        <Text type="label" color="secondary">
+                          Active builds
+                        </Text>
+                        <Text className="kpi-value">{summary.active_projects}</Text>
+                      </VStack>
+                      <VStack gap={0.5}>
+                        <Text type="label" color="secondary">
+                          Avg rating
+                        </Text>
+                        <Text className="kpi-value">
+                          {summary.avg_rating !== null ? `${summary.avg_rating}/5` : '—'}
+                        </Text>
+                      </VStack>
+                    </Grid>
+                    {summary.shipped_projects.length > 0 && (
+                      <>
+                        <Divider />
+                        <List hasDividers edge="flush">
+                          {summary.shipped_projects.map((proj) => (
+                            <ListItem
+                              key={proj.slug}
+                              label={
+                                <Link href={`/projects/${proj.slug}`} weight="semibold" color="primary">
+                                  {proj.title}
+                                </Link>
+                              }
+                              endContent={<Badge variant="neutral" label={proj.role} />}
+                            />
+                          ))}
+                        </List>
+                      </>
+                    )}
+                  </VStack>
+                </Card>
+              )}
 
               <Card padding={5}>
                 <VStack gap={3}>

@@ -17,6 +17,8 @@ import { TextInput } from '@astryxdesign/core/TextInput'
 import { Token } from '@astryxdesign/core/Token'
 import { FolderIcon } from '@/components/icons/EmptyIcons.tsx'
 import { CardGridSkeleton } from '@/components/ui/Skeletons.tsx'
+import { useAuth } from '@/lib/authContext.ts'
+import { computeSkillMatch } from '@/lib/skillMatch.ts'
 import { supabase } from '@/lib/supabase.ts'
 
 type ProjectStatus = 'draft' | 'open' | 'in_progress' | 'paused' | 'completed'
@@ -62,8 +64,10 @@ const STATUS_META: Record<
 }
 
 export default function Projects() {
+  const { profile } = useAuth()
   const [projects, setProjects] = useState<ProjectRow[]>([])
   const [teamByProject, setTeamByProject] = useState<Map<string, TeamMemberRow[]>>(new Map())
+  const [mySkills, setMySkills] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -78,13 +82,16 @@ export default function Projects() {
       setLoading(true)
       setError(null)
 
-      const [projectsRes, teamRes] = await Promise.all([
+      const [projectsRes, teamRes, skillsRes] = await Promise.all([
         supabase
           .from('projects')
           .select('id, title, slug, status, summary, tech_stack, member_slots, created_at')
           .neq('status', 'draft')
           .order('created_at', { ascending: false }),
         supabase.rpc('list_project_team'),
+        profile?.id
+          ? supabase.from('profile_skills').select('skills(name)').eq('user_id', profile.id)
+          : Promise.resolve({ data: null, error: null }),
       ])
 
       if (cancelled) return
@@ -112,6 +119,13 @@ export default function Projects() {
         else grouped.set(member.project_id, [member])
       }
 
+      if (Array.isArray(skillsRes.data)) {
+        const names = (skillsRes.data as Array<{ skills: { name: string } | { name: string }[] | null }>)
+          .map((row) => (Array.isArray(row.skills) ? row.skills[0]?.name : row.skills?.name))
+          .filter((n): n is string => Boolean(n))
+        setMySkills(names)
+      }
+
       setProjects((projectsRes.data ?? []) as ProjectRow[])
       setTeamByProject(grouped)
       setLoading(false)
@@ -120,7 +134,7 @@ export default function Projects() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [profile?.id])
 
   const filteredProjects = useMemo(() => {
     const query = techFilter.trim().toLowerCase()
@@ -243,6 +257,7 @@ export default function Projects() {
               const openSlots = Math.max(0, p.member_slots - memberCount)
               const statusMeta = STATUS_META[p.status]
               const techStack = p.tech_stack ?? []
+              const match = computeSkillMatch(techStack, mySkills)
 
               return (
                 <Card key={p.id} padding={5} className="mb-4 break-inside-avoid card-interactive">
@@ -251,7 +266,15 @@ export default function Projects() {
                       <Link href={`/projects/${p.slug}`} weight="semibold" color="primary">
                         {p.title}
                       </Link>
-                      <Badge variant={statusMeta.variant} label={statusMeta.label} />
+                      <HStack gap={1.5} vAlign="center" wrap="wrap">
+                        {match.matched > 0 && (
+                          <Badge
+                            variant="info"
+                            label={`${match.matched}/${match.total} skill match`}
+                          />
+                        )}
+                        <Badge variant={statusMeta.variant} label={statusMeta.label} />
+                      </HStack>
                     </HStack>
 
                     {p.summary && (

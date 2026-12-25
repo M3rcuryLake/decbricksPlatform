@@ -11,8 +11,10 @@ import { Selector } from '@astryxdesign/core/Selector'
 import { HStack, Stack, VStack } from '@astryxdesign/core/Stack'
 import { Table } from '@astryxdesign/core/Table'
 import { Text } from '@astryxdesign/core/Text'
+import { useToast } from '@astryxdesign/core/Toast'
 import { ShieldIcon } from '@/components/icons/EmptyIcons.tsx'
 import { TableSkeleton } from '@/components/ui/Skeletons.tsx'
+import { downloadCsv } from '@/lib/csvExport.ts'
 import { supabase } from '@/lib/supabase.ts'
 
 type AuditLogRow = {
@@ -36,6 +38,7 @@ const ACTION_OPTIONS = [
   { value: 'brief.read', label: 'brief.read' },
   { value: 'brief.updated', label: 'brief.updated' },
   { value: 'resume.read', label: 'resume.read' },
+  { value: 'project.notified_open', label: 'project.notified_open' },
 ]
 
 function badgeVariantForAction(
@@ -83,6 +86,7 @@ function summarizeMeta(meta: Record<string, unknown> | null): string {
 }
 
 export default function AdminAudit() {
+  const showToast = useToast()
   const [rows, setRows] = useState<AuditLogRow[]>([])
   const [actionFilter, setActionFilter] = useState<string>('all')
   const [loading, setLoading] = useState(true)
@@ -240,6 +244,27 @@ export default function AdminAudit() {
                 variant="secondary"
                 isLoading={loading}
                 onClick={() => void refreshAuditLog(actionFilter)}
+              />
+              <Button
+                label="Export CSV"
+                size="sm"
+                variant="secondary"
+                isDisabled={loading || rows.length === 0}
+                onClick={() => {
+                  downloadCsv(
+                    `decbricks-audit-${new Date().toISOString().slice(0, 10)}.csv`,
+                    ['Timestamp', 'Action', 'Actor ID', 'Target Type', 'Target ID', 'Meta'],
+                    rows.map((r) => [
+                      r.created_at,
+                      r.action,
+                      r.actor_id ?? '',
+                      r.target_type ?? '',
+                      r.target_id ?? '',
+                      summarizeMeta(r.meta),
+                    ]),
+                  )
+                  showToast({ body: `Exported ${rows.length} audit events`, uniqueID: 'audit-csv' })
+                }}
               />
             </HStack>
             <Text type="supporting" color="secondary" hasTabularNumbers className="tabular-nums">

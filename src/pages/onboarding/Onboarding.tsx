@@ -329,7 +329,11 @@ export default function Onboarding() {
                 <Banner
                   status="warning"
                   title="Your last submission was not approved"
-                  description="Update the required details below and submit again for review."
+                  description={
+                    profile.status_reason
+                      ? `Reviewer note: ${profile.status_reason} — Update the required details below and submit again for review.`
+                      : 'Update the required details below and submit again for review.'
+                  }
                 />
               )}
             </Stack>
