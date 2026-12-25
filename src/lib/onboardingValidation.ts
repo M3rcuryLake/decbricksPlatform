@@ -24,6 +24,23 @@ export type ConsentState = {
 export const HANDLE_PATTERN = /^[a-z0-9_]{3,30}$/
 export const LINKEDIN_PATTERN = /^https:\/\/([A-Za-z0-9-]+\.)*linkedin\.com\//
 export const GITHUB_PATTERN = /^https:\/\/([A-Za-z0-9-]+\.)*github\.com\//
+export const MAX_RESUME_BYTES = 5 * 1024 * 1024
+
+const PDF_MAGIC = [0x25, 0x50, 0x44, 0x46, 0x2d] as const
+
+export function hasPdfMagicBytes(bytes: Uint8Array): boolean {
+  if (bytes.length < PDF_MAGIC.length) return false
+  return PDF_MAGIC.every((byte, index) => bytes[index] === byte)
+}
+
+export async function validateResumeFile(file: File): Promise<string | null> {
+  if (file.size === 0) return 'Resume file is empty.'
+  if (file.size > MAX_RESUME_BYTES) return 'Resume must be 5 MB or smaller.'
+  if (file.type && file.type !== 'application/pdf') return 'Resume must be a PDF file.'
+  const header = new Uint8Array(await file.slice(0, 5).arrayBuffer())
+  if (!hasPdfMagicBytes(header)) return 'File does not appear to be a valid PDF.'
+  return null
+}
 
 export function missingOnboardingItems(input: {
   form: OnboardingForm

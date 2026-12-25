@@ -1,16 +1,30 @@
-import { Link, Navigate } from 'react-router'
+import { Navigate } from 'react-router'
+import { Badge } from '@astryxdesign/core/Badge'
+import { Button } from '@astryxdesign/core/Button'
+import { Card } from '@astryxdesign/core/Card'
+import { Divider } from '@astryxdesign/core/Divider'
+import { Heading } from '@astryxdesign/core/Heading'
+import { HStack, Stack } from '@astryxdesign/core/Stack'
+import { Text } from '@astryxdesign/core/Text'
+import { BrandMark } from '../components/BrandMark.tsx'
 import { useAuth } from '../lib/authContext.ts'
 
 const COPY = {
   applied: {
+    badgeLabel: 'Under review',
+    badgeVariant: 'info',
     title: 'Waiting for approval',
-    body: 'Your profile was submitted. An admin will review it and you will get an email when it is decided.',
+    body: 'Your profile was submitted. An admin will review it and you will get an email when a decision is made.',
   },
   rejected: {
+    badgeLabel: 'Action required',
+    badgeVariant: 'warning',
     title: 'Your profile was not approved',
-    body: 'You can update your profile and submit it again.',
+    body: 'You can update your profile details and submit it again for review.',
   },
   suspended: {
+    badgeLabel: 'Suspended',
+    badgeVariant: 'error',
     title: 'Account suspended',
     body: 'Your account is suspended. Contact the Decbricks team if you think this is a mistake.',
   },
@@ -21,13 +35,20 @@ export default function Status() {
 
   if (!profile) {
     return (
-      <main className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-[var(--color-bg)] px-4 font-[var(--font-sans)] text-[var(--color-text)]">
-        <h1 className="text-xl font-semibold">We could not load your profile</h1>
-        <p className="text-sm text-[var(--color-muted)]">Try signing out and in again.</p>
-        <button onClick={() => void signOut()} className="text-sm underline">
-          Sign out
-        </button>
-      </main>
+      <Stack as="main" minHeight="100dvh" hAlign="center" vAlign="center" padding={4} gap={6}>
+        <Stack width="100%" maxWidth={480} gap={5} hAlign="center">
+          <BrandMark />
+          <Card padding={6} width="100%">
+            <Stack gap={4}>
+              <Heading level={1}>We could not load your profile</Heading>
+              <Text color="secondary" size="sm">
+                Try signing out and signing in again.
+              </Text>
+              <Button variant="secondary" label="Sign out" onClick={() => void signOut()} />
+            </Stack>
+          </Card>
+        </Stack>
+      </Stack>
     )
   }
 
@@ -37,20 +58,43 @@ export default function Status() {
   const copy = COPY[profile.status]
 
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-[var(--color-bg)] px-4 text-center font-[var(--font-sans)] text-[var(--color-text)]">
-      <h1 className="text-xl font-semibold">{copy.title}</h1>
-      <p className="max-w-md text-sm text-[var(--color-muted)]">{copy.body}</p>
+    <Stack as="main" minHeight="100dvh" hAlign="center" vAlign="center" padding={4} gap={6}>
+      <Stack width="100%" maxWidth={480} gap={5} hAlign="center">
+        <BrandMark />
 
-      {profile.status === 'rejected' && (
-        <Link to="/onboarding" className="text-sm underline">
-          Edit my profile
-        </Link>
-      )}
+        <Card padding={6} width="100%">
+          <Stack gap={4}>
+            <HStack>
+              <Badge variant={copy.badgeVariant} label={copy.badgeLabel} />
+            </HStack>
 
-      <p className="text-xs text-[var(--color-muted)]">Signed in as {session?.user.email}</p>
-      <button onClick={() => void signOut()} className="text-sm underline">
-        Sign out
-      </button>
-    </main>
+            <Stack gap={2}>
+              <Heading level={1}>{copy.title}</Heading>
+              <Text color="secondary" size="sm">
+                {copy.body}
+              </Text>
+            </Stack>
+
+            {profile.status === 'rejected' && (
+              <Button
+                variant="primary"
+                label="Edit and resubmit profile"
+                href="/onboarding"
+                width="100%"
+              />
+            )}
+
+            <Divider />
+
+            <HStack hAlign="between" vAlign="center" wrap="wrap" gap={2}>
+              <Text size="sm" color="secondary">
+                Signed in as {session?.user.email ?? 'member'}
+              </Text>
+              <Button variant="ghost" size="sm" label="Sign out" onClick={() => void signOut()} />
+            </HStack>
+          </Stack>
+        </Card>
+      </Stack>
+    </Stack>
   )
 }

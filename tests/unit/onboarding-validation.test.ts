@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { missingOnboardingItems, type OnboardingForm } from '../../src/lib/onboardingValidation.ts'
+import {
+  hasPdfMagicBytes,
+  MAX_RESUME_BYTES,
+  missingOnboardingItems,
+  validateResumeFile,
+  type OnboardingForm,
+} from '../../src/lib/onboardingValidation.ts'
 
 const COMPLETE: OnboardingForm = {
   full_name: 'Test User',
@@ -80,5 +86,51 @@ describe('missingOnboardingItems', () => {
     expect(items).toContain('Handle (3-30 lowercase letters, numbers or _)')
     expect(items).toContain('LinkedIn URL')
     expect(items).toContain('GitHub URL')
+  })
+})
+
+describe('hasPdfMagicBytes', () => {
+  it('accepts bytes starting with %PDF-', () => {
+    expect(hasPdfMagicBytes(new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31]))).toBe(true)
+  })
+
+  it('rejects short buffers and non-PDF headers', () => {
+    expect(hasPdfMagicBytes(new Uint8Array([0x25, 0x50, 0x44, 0x46]))).toBe(false)
+    expect(hasPdfMagicBytes(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d]))).toBe(false)
+  })
+})
+
+describe('validateResumeFile', () => {
+  it('accepts a valid PDF file', async () => {
+    const file = new File(['%PDF-1.7\nbody'], 'resume.pdf', { type: 'application/pdf' })
+    expect(await validateResumeFile(file)).toBeNull()
+  })
+
+  it('rejects an empty file', async () => {
+    const file = new File([], 'empty.pdf', { type: 'application/pdf' })
+    expect(await validateResumeFile(file)).toBe('Resume file is empty.')
+  })
+
+  it('rejects a renamed .txt file claiming application/pdf', async () => {
+    const file = new File(['hello plain text'], 'fake.pdf', { type: 'application/pdf' })
+    expect(await validateResumeFile(file)).toBe('File does not appear to be a valid PDF.')
+  })
+
+  it('rejects a renamed .png file claiming application/pdf', async () => {
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    const file = new File([pngBytes], 'image.pdf', { type: 'application/pdf' })
+    expect(await validateResumeFile(file)).toBe('File does not appear to be a valid PDF.')
+  })
+
+  it('rejects a non-PDF MIME type', async () => {
+    const file = new File(['%PDF-1.7\nbody'], 'resume.txt', { type: 'text/plain' })
+    expect(await validateResumeFile(file)).toBe('Resume must be a PDF file.')
+  })
+
+  it('rejects a PDF larger than 5 MB', async () => {
+    const bytes = new Uint8Array(MAX_RESUME_BYTES + 1)
+    bytes.set([0x25, 0x50, 0x44, 0x46, 0x2d], 0)
+    const file = new File([bytes], 'large.pdf', { type: 'application/pdf' })
+    expect(await validateResumeFile(file)).toBe('Resume must be 5 MB or smaller.')
   })
 })

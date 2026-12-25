@@ -1,6 +1,19 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router'
-import { useAuth } from '../lib/authContext.ts'
+import { Badge } from '@astryxdesign/core/Badge'
+import { Banner } from '@astryxdesign/core/Banner'
+import { Button } from '@astryxdesign/core/Button'
+import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog'
+import { EmptyState } from '@astryxdesign/core/EmptyState'
+import { Heading } from '@astryxdesign/core/Heading'
+import { Section } from '@astryxdesign/core/Section'
+import { Selector } from '@astryxdesign/core/Selector'
+import { HStack, VStack } from '@astryxdesign/core/Stack'
+import { Table } from '@astryxdesign/core/Table'
+import { Text } from '@astryxdesign/core/Text'
+import { TextInput } from '@astryxdesign/core/TextInput'
+import { validStatusTransitions } from '../lib/adminTransitions.ts'
+import { useAuth, type GlobalRole } from '../lib/authContext.ts'
+import type { AccountStatus } from '../lib/statusRouting.ts'
 import { supabase } from '../lib/supabase.ts'
 
 type ProfileRow = {
@@ -11,21 +24,16 @@ type ProfileRow = {
   university: string | null
   course: string | null
   year: number | null
-  status: 'onboarding' | 'applied' | 'active' | 'rejected' | 'suspended'
-  global_role: 'student' | 'lead' | 'exec_pm' | 'admin'
+  status: AccountStatus
+  global_role: GlobalRole
 }
 
-type ActionKind = 'status' | 'role'
-
-const STATUS_COLORS: Record<ProfileRow['status'], string> = {
-  onboarding: 'text-[var(--color-muted)] bg-[#f3f4f6]',
-  applied: 'text-[var(--color-primary)] bg-[#efefef]',
-  active: 'text-[var(--color-success)] bg-[#f0fdf4]',
-  rejected: 'text-[var(--color-danger)] bg-[#fef2f2]',
-  suspended: 'text-[var(--color-muted)] bg-[#f3f4f6]',
+type ConfirmStatusTarget = {
+  user: ProfileRow
+  newStatus: AccountStatus
 }
 
-const STATUS_LABELS: Record<ProfileRow['status'], string> = {
+const STATUS_LABELS: Record<AccountStatus, string> = {
   onboarding: 'Onboarding',
   applied: 'Applied',
   active: 'Active',
@@ -33,46 +41,45 @@ const STATUS_LABELS: Record<ProfileRow['status'], string> = {
   suspended: 'Suspended',
 }
 
-const ROLE_LABELS: Record<ProfileRow['global_role'], string> = {
-  student: 'Student',
+const STATUS_VARIANTS: Record<AccountStatus, 'neutral' | 'info' | 'success' | 'error' | 'warning'> = {
+  onboarding: 'neutral',
+  applied: 'info',
+  active: 'success',
+  rejected: 'error',
+  suspended: 'warning',
+}
+
+const ROLE_LABELS: Record<GlobalRole, string> = {
+  contributor: 'Contributor',
   lead: 'Lead',
   exec_pm: 'EPM',
   admin: 'Admin',
 }
 
-const inputClass =
-  'rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm outline-none focus:border-[var(--color-primary)]'
-
-function statusBadge(status: ProfileRow['status']) {
-  return (
-    <span
-      className={`inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded font-medium ${STATUS_COLORS[status]}`}
-    >
-      {STATUS_LABELS[status]}
-    </span>
-  )
-}
+const ROLE_OPTIONS: Array<{ value: GlobalRole; label: string }> = [
+  { value: 'contributor', label: 'Contributor' },
+  { value: 'lead', label: 'Lead' },
+  { value: 'exec_pm', label: 'EPM' },
+  { value: 'admin', label: 'Admin' },
+]
 
 export default function AdminUsers() {
-  const { session, profile } = useAuth()
-  const navigate = useNavigate()
+  const { profile } = useAuth()
 
   const [users, setUsers] = useState<ProfileRow[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
-  const [confirmOpen, setConfirmOpen] = useState(false)
-  const [confirmTarget, setConfirmTarget] = useState<{ id: string; kind: ActionKind; value: string } | null>(
-    null,
-  )
+  const [confirmTarget, setConfirmTarget] = useState<ConfirmStatusTarget | null>(null)
+  const [reason, setReason] = useState('')
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const [resumeLoadingId, setResumeLoadingId] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
     void supabase
       .from('profiles')
-      .select(
-        'id, handle, full_name, avatar_url, university, course, year, status, global_role',
-      )
+      .select('id, handle, full_name, avatar_url, university, course, year, status, global_role')
       .order('created_at', { ascending: false })
       .then(({ data, error: fetchError }) => {
         if (cancelled) return
@@ -81,7 +88,7 @@ export default function AdminUsers() {
           setLoading(false)
           return
         }
-        setUsers(data as ProfileRow[])
+        setUsers((data ?? []) as ProfileRow[])
         setLoading(false)
       })
     return () => {
@@ -89,202 +96,317 @@ export default function AdminUsers() {
     }
   }, [])
 
-  if (!session || profile?.global_role !== 'admin') {
-    navigate('/status', { replace: true })
-    return null
-  }
-
-  async function changeStatus(targetId: string, newStatus: ProfileRow['status']) {
-    const { error: rpcError } = await supabase.rpc('admin_set_status', {
-      target_user: targetId,
-      new_status: newStatus,
-    })
-    if (rpcError) {
-      setError(rpcError.message)
-      return
-    }
-    setUsers((prev) =>
-      prev.map((u) => (u.id === targetId ? { ...u, status: newStatus } : u)),
-    )
-    setSuccess(`Status changed to ${STATUS_LABELS[newStatus]}.`)
-  }
-
-  async function changeRole(targetId: string, newRole: ProfileRow['global_role']) {
-    const { error: rpcError } = await supabase.rpc('admin_set_role', {
-      target_user: targetId,
-      new_role: newRole,
-    })
-    if (rpcError) {
-      setError(rpcError.message)
-      return
-    }
-    setUsers((prev) =>
-      prev.map((u) => (u.id === targetId ? { ...u, global_role: newRole } : u)),
-    )
-    setSuccess(`Role changed to ${ROLE_LABELS[newRole]}.`)
-  }
-
-  function openConfirm(targetId: string, kind: ActionKind, value: string) {
-    setConfirmTarget({ id: targetId, kind, value })
-    setConfirmOpen(true)
+  async function applyStatusChange(
+    targetUser: ProfileRow,
+    newStatus: AccountStatus,
+    statusReason: string | null,
+  ) {
     setError(null)
     setSuccess(null)
-  }
+    setBusyId(targetUser.id)
+    try {
+      const { data: notificationId, error: rpcError } = await supabase.rpc('admin_set_status', {
+        target_user: targetUser.id,
+        new_status: newStatus,
+        reason: statusReason,
+      })
+      if (rpcError) {
+        setError(rpcError.message)
+        return
+      }
 
-  function closeConfirm() {
-    setConfirmOpen(false)
-    setConfirmTarget(null)
-  }
+      setUsers((prev) =>
+        prev.map((u) => (u.id === targetUser.id ? { ...u, status: newStatus } : u)),
+      )
+      setSuccess(
+        `Updated ${targetUser.handle ? `@${targetUser.handle}` : targetUser.full_name ?? 'user'} to ${STATUS_LABELS[newStatus]}.`,
+      )
 
-  async function handleConfirm() {
-    if (!confirmTarget) return
-    closeConfirm()
-    if (confirmTarget.kind === 'status') {
-      await changeStatus(confirmTarget.id, confirmTarget.value as ProfileRow['status'])
-    } else {
-      await changeRole(confirmTarget.id, confirmTarget.value as ProfileRow['global_role'])
+      if (typeof notificationId === 'string' && notificationId.length > 0) {
+        try {
+          await supabase.functions.invoke('send-email', {
+            body: { notification_id: notificationId },
+          })
+        } catch {
+          // Best-effort email notification; status change already committed.
+        }
+      }
+    } finally {
+      setBusyId(null)
     }
   }
 
-  if (loading) {
-    return (
-      <main className="flex min-h-dvh items-center justify-center bg-[var(--color-bg)] font-[var(--font-sans)] text-[var(--color-muted)]">
-        Loading…
-      </main>
-    )
+  async function changeRole(targetUser: ProfileRow, newRole: GlobalRole) {
+    if (newRole === targetUser.global_role) return
+    setError(null)
+    setSuccess(null)
+    setBusyId(targetUser.id)
+    try {
+      const { error: rpcError } = await supabase.rpc('admin_set_role', {
+        target_user: targetUser.id,
+        new_role: newRole,
+      })
+      if (rpcError) {
+        setError(rpcError.message)
+        return
+      }
+      setUsers((prev) =>
+        prev.map((u) => (u.id === targetUser.id ? { ...u, global_role: newRole } : u)),
+      )
+      setSuccess(
+        `Changed role of ${targetUser.handle ? `@${targetUser.handle}` : targetUser.full_name ?? 'user'} to ${ROLE_LABELS[newRole]}.`,
+      )
+    } finally {
+      setBusyId(null)
+    }
   }
 
+  async function handleViewResume(user: ProfileRow) {
+    setError(null)
+    setResumeLoadingId(user.id)
+    try {
+      const { data, error: fnError } = await supabase.functions.invoke<{ url?: string }>(
+        'sign-resume-url',
+        { body: { owner_id: user.id } },
+      )
+      if (fnError || !data?.url) {
+        setError('Could not open resume. The user may not have uploaded one yet.')
+        return
+      }
+      window.open(data.url, '_blank', 'noopener,noreferrer')
+    } catch {
+      setError('Could not open resume.')
+    } finally {
+      setResumeLoadingId(null)
+    }
+  }
+
+  function handleStatusSelect(user: ProfileRow, nextValue: string | null) {
+    if (!nextValue || nextValue === user.status) return
+    const nextStatus = nextValue as AccountStatus
+    if (nextStatus === 'rejected' || nextStatus === 'suspended') {
+      setReason('')
+      setConfirmTarget({ user, newStatus: nextStatus })
+      return
+    }
+    void applyStatusChange(user, nextStatus, null)
+  }
+
+  async function handleConfirmStatus() {
+    if (!confirmTarget) return
+    const { user, newStatus } = confirmTarget
+    const trimmed = reason.trim() || null
+    setConfirmTarget(null)
+    setReason('')
+    await applyStatusChange(user, newStatus, trimmed)
+  }
+
+  const columns = [
+    {
+      key: 'handle',
+      header: 'Contributor',
+      renderCell: (user: ProfileRow) => (
+        <VStack gap={0.5}>
+          <Text weight="medium">{user.full_name ?? 'Unnamed'}</Text>
+          <Text type="code" color="secondary">
+            {user.handle ? `@${user.handle}` : '—'}
+          </Text>
+        </VStack>
+      ),
+    },
+    {
+      key: 'university',
+      header: 'Academic',
+      renderCell: (user: ProfileRow) => (
+        <VStack gap={0.5}>
+          <Text>{user.university ?? '—'}</Text>
+          <Text type="supporting" color="secondary">
+            {[user.course, user.year ? `Year ${user.year}` : null].filter(Boolean).join(' · ') || '—'}
+          </Text>
+        </VStack>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      renderCell: (user: ProfileRow) => (
+        <Badge variant={STATUS_VARIANTS[user.status]} label={STATUS_LABELS[user.status]} />
+      ),
+    },
+    {
+      key: 'actions',
+      header: 'Status transition',
+      renderCell: (user: ProfileRow) => {
+        const transitions = validStatusTransitions(user.status)
+        const isSelf = user.id === profile?.id
+        const options = [
+          { value: user.status, label: STATUS_LABELS[user.status] },
+          ...transitions.map((next) => ({ value: next, label: STATUS_LABELS[next] })),
+        ]
+        return (
+          <Selector
+            label={`Change status for ${user.handle ?? user.id}`}
+            isLabelHidden
+            size="sm"
+            value={user.status}
+            options={options}
+            isDisabled={transitions.length === 0 || isSelf || busyId === user.id}
+            onChange={(val) => handleStatusSelect(user, val)}
+          />
+        )
+      },
+    },
+    {
+      key: 'global_role',
+      header: 'Role',
+      renderCell: (user: ProfileRow) => {
+        const isSelf = user.id === profile?.id
+        return (
+          <Selector
+            label={`Change role for ${user.handle ?? user.id}`}
+            isLabelHidden
+            size="sm"
+            value={user.global_role}
+            options={ROLE_OPTIONS}
+            isDisabled={isSelf || busyId === user.id}
+            onChange={(val) => {
+              if (val) void changeRole(user, val as GlobalRole)
+            }}
+          />
+        )
+      },
+    },
+    {
+      key: 'resume',
+      header: 'Resume',
+      align: 'end' as const,
+      renderCell: (user: ProfileRow) => (
+        <Button
+          label="View resume"
+          size="sm"
+          variant="ghost"
+          isLoading={resumeLoadingId === user.id}
+          onClick={() => void handleViewResume(user)}
+        />
+      ),
+    },
+  ]
+
+  const confirmNeedsReason =
+    confirmTarget?.newStatus === 'rejected' || confirmTarget?.newStatus === 'suspended'
+
   return (
-    <main className="flex min-h-dvh bg-[var(--color-bg)] px-4 py-10 font-[var(--font-sans)] text-[var(--color-text)]">
-      <div className="w-full max-w-5xl mx-auto">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
-            <h1 className="text-2xl font-semibold">Admin: Users</h1>
-            <p className="text-sm text-[var(--color-muted)]">
-              Manage account status and global role for all members.
-            </p>
-          </div>
+    <Section maxWidth={1280} variant="transparent" padding={0}>
+      <VStack gap={6}>
+        <VStack gap={1}>
+          <Heading level={1}>Users</Heading>
+          <Text color="secondary">
+            Review contributor applications, manage account status, and assign global roles.
+          </Text>
+        </VStack>
 
-          {error && (
-            <p role="alert" className="rounded-[var(--radius-sm)] border border-[var(--color-danger)] p-3 text-sm mb-4">
-              {error}
-            </p>
-          )}
-          {success && (
-            <p role="alert" className="rounded-[var(--radius-sm)] border border-[var(--color-success)] p-3 text-sm mb-4">
-              {success}
-            </p>
-          )}
-
-          <table className="w-full border rounded-[var(--radius-md)] overflow-hidden">
-            <thead>
-              <tr className="bg-[#f3f4f6]">
-                <th className="border-b p-3 text-left text-sm font-medium">Handle</th>
-                <th className="border-b p-3 text-left text-sm font-medium">Full name</th>
-                <th className="border-b p-3 text-left text-sm font-medium">University</th>
-                <th className="border-b p-3 text-left text-sm font-medium">Course</th>
-                <th className="border-b p-3 text-left text-sm font-medium">Year</th>
-                <th className="border-b p-3 text-left text-sm font-medium">Status</th>
-                <th className="border-b p-3 text-left text-sm font-medium">Role</th>
-                <th className="border-b p-3 text-right text-sm font-medium">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {users.map((user) => (
-                <tr
-                  key={user.id}
-                  className="border-b transition-colors hover:bg-[#f3f4f6]"
-                >
-                  <td className="p-3">
-                    {user.handle ?? '—'}
-                  </td>
-                  <td className="p-3">{user.full_name ?? '—'}</td>
-                  <td className="p-3">{user.university ?? '—'}</td>
-                  <td className="p-3">{user.course ?? '—'}</td>
-                  <td className="p-3">{user.year ?? '—'}</td>
-                  <td className="p-3">{statusBadge(user.status)}</td>
-                  <td className="p-3">{ROLE_LABELS[user.global_role]}</td>
-                  <td className="p-3 text-right">
-                    <div className="flex gap-2 justify-end">
-                      <select
-                        defaultValue={user.status}
-                        onChange={(e) => {
-                          const val = e.target.value
-                          if (
-                            val === 'rejected' ||
-                            val === 'suspended'
-                          ) {
-                            openConfirm(user.id, 'status', val)
-                          } else {
-                            changeStatus(user.id, val as ProfileRow['status'])
-                          }
-                        }}
-                        className={inputClass}
-                      >
-                        <option value="onboarding">Onboarding</option>
-                        <option value="applied">Applied</option>
-                        <option value="active">Active</option>
-                        <option value="rejected">Reject</option>
-                        <option value="suspended">Suspend</option>
-                      </select>
-                      <select
-                        defaultValue={user.global_role}
-                        onChange={(e) => {
-                          const val = e.target.value
-                          changeRole(user.id, val as ProfileRow['global_role'])
-                        }}
-                        className={inputClass}
-                      >
-                        <option value="student">Student</option>
-                        <option value="lead">Lead</option>
-                        <option value="exec_pm">EPM</option>
-                        <option value="admin">Admin</option>
-                      </select>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-
-          {users.length === 0 && (
-            <p className="text-sm text-[var(--color-muted)] mt-4">No users found.</p>
-          )}
-        </div>
-
-        {confirmOpen && confirmTarget && (
-          <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center">
-            <div
-              className="bg-[var(--color-surface)] rounded-[var(--radius-md)] p-6 w-full max-w-md mx-4 shadow-xl"
-            >
-              <h2 className="text-xl font-semibold mb-2">Confirm action</h2>
-              <p className="text-sm text-[var(--color-muted)] mb-4">
-                {confirmTarget.kind === 'status'
-                  ? `Change ${confirmTarget.id.slice(0, 8)}… to <strong>${STATUS_LABELS[confirmTarget.value as ProfileRow['status']]}</strong>?`
-                  : `Change role of ${confirmTarget.id.slice(0, 8)}… to <strong>${ROLE_LABELS[confirmTarget.value as ProfileRow['global_role']]}</strong>?`}
-              </p>
-              <p className="text-xs text-[var(--color-danger)] mb-4">
-                {confirmTarget.kind === 'status' &&
-                (confirmTarget.value === 'rejected' || confirmTarget.value === 'suspended')
-                  ? 'This action cannot be undone from this screen.'
-                  : ''}
-              </p>
-              <div className="flex gap-2">
-                <button
-                  onClick={handleConfirm}
-                  className="rounded-[var(--radius-sm)] bg-[var(--color-primary)] px-4 py-2 text-sm font-medium text-[var(--color-primary-text)]"
-                >
-                  Confirm
-                </button>
-                <button
-                  onClick={closeConfirm}
-                  className="rounded-[var(--radius-sm)] border border-[var(--color-border)] px-4 py-2 text-sm"
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
-          </div>
+        {error && (
+          <Banner
+            status="error"
+            title={error}
+            isDismissable
+            onDismiss={() => setError(null)}
+          />
         )}
-      </main>
+        {success && (
+          <Banner
+            status="success"
+            title={success}
+            isDismissable
+            onDismiss={() => setSuccess(null)}
+          />
+        )}
+
+        {loading ? (
+          <Text color="secondary">Loading users…</Text>
+        ) : (
+          <Table
+            data={users}
+            columns={columns}
+            idKey="id"
+            hasHover
+            emptyState={
+              <EmptyState
+                title="No users found"
+                description="Contributor accounts will appear here after sign-up."
+                isCompact
+              />
+            }
+          />
+        )}
+      </VStack>
+
+      <Dialog
+        isOpen={confirmTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setConfirmTarget(null)
+            setReason('')
+          }
+        }}
+        purpose="form"
+        width={460}
+        padding={5}
+      >
+        {confirmTarget && (
+          <VStack gap={4}>
+            <DialogHeader
+              title="Confirm status change"
+              onOpenChange={(open) => {
+                if (!open) {
+                  setConfirmTarget(null)
+                  setReason('')
+                }
+              }}
+            />
+
+            <Text>
+              Change{' '}
+              <strong>
+                {confirmTarget.user.handle
+                  ? `@${confirmTarget.user.handle}`
+                  : confirmTarget.user.full_name ?? confirmTarget.user.id.slice(0, 8)}
+              </strong>{' '}
+              to <strong>{STATUS_LABELS[confirmTarget.newStatus]}</strong>?
+            </Text>
+
+            {confirmNeedsReason && (
+              <TextInput
+                label="Reason"
+                isOptional
+                value={reason}
+                onChange={setReason}
+                placeholder="Optional note recorded in the audit log"
+              />
+            )}
+
+            <HStack gap={2} hAlign="end">
+              <Button
+                label="Cancel"
+                variant="secondary"
+                onClick={() => {
+                  setConfirmTarget(null)
+                  setReason('')
+                }}
+              />
+              <Button
+                label="Confirm"
+                variant={
+                  confirmTarget.newStatus === 'rejected' || confirmTarget.newStatus === 'suspended'
+                    ? 'destructive'
+                    : 'primary'
+                }
+                onClick={() => void handleConfirmStatus()}
+              />
+            </HStack>
+          </VStack>
+        )}
+      </Dialog>
+    </Section>
   )
 }

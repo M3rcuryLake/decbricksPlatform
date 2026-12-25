@@ -11,3 +11,7 @@ coverage/
 .21st-api-key
 mcp_config.json
 opencode.json
+
+test-results/
+playwright-report/
+.env.local

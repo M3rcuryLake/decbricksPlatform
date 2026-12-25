@@ -1,11 +1,17 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link } from 'react-router'
+import { Banner } from '@astryxdesign/core/Banner'
+import { Button } from '@astryxdesign/core/Button'
+import { Card } from '@astryxdesign/core/Card'
+import { Heading } from '@astryxdesign/core/Heading'
+import { Link } from '@astryxdesign/core/Link'
+import { HStack, Stack } from '@astryxdesign/core/Stack'
+import { Text } from '@astryxdesign/core/Text'
+import { TextInput } from '@astryxdesign/core/TextInput'
+import { BrandMark } from '../components/BrandMark.tsx'
 import { Turnstile } from '../components/Turnstile.tsx'
 import { friendlyAuthError } from '../lib/authErrors.ts'
+import { LEGAL } from '../lib/legal.ts'
 import { supabase } from '../lib/supabase.ts'
-
-const inputClass =
-  'rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm outline-none focus:border-[var(--color-primary)]'
 
 // Two modes: request a reset email, or set a new password when the recovery
 // link has already produced a session.
@@ -28,13 +34,13 @@ export default function Reset() {
     return () => data.subscription.unsubscribe()
   }, [])
 
-  async function requestReset(event: FormEvent<HTMLFormElement>) {
+  async function requestReset(event: FormEvent<HTMLElement>) {
     event.preventDefault()
     setBusy(true)
     setError(null)
     setMessage(null)
 
-    const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
+    const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim(), {
       redirectTo: `${window.location.origin}/reset`,
       captchaToken: captchaToken ?? undefined,
     })
@@ -47,8 +53,13 @@ export default function Reset() {
     setMessage('If that email has an account, a reset link is on its way. Check your inbox.')
   }
 
-  async function updatePassword(event: FormEvent<HTMLFormElement>) {
+  async function updatePassword(event: FormEvent<HTMLElement>) {
     event.preventDefault()
+    if (password.length < 8) {
+      setError('Password must be at least 8 characters.')
+      return
+    }
+
     setBusy(true)
     setError(null)
 
@@ -62,77 +73,93 @@ export default function Reset() {
     await supabase.auth.signOut()
     window.history.replaceState(null, '', '/reset')
     setBusy(false)
+    setPassword('')
     setMode('request')
     setMessage('Password updated. Sign in with your new password.')
   }
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-[var(--color-bg)] px-4 font-[var(--font-sans)] text-[var(--color-text)]">
-      <div className="flex w-full max-w-sm flex-col gap-4 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-6">
-        <h1 className="text-xl font-semibold">{mode === 'request' ? 'Reset password' : 'Set a new password'}</h1>
+    <Stack as="main" minHeight="100dvh" hAlign="center" vAlign="center" padding={4} gap={6}>
+      <Stack width="100%" maxWidth={440} gap={5} hAlign="center">
+        <BrandMark />
 
-        {mode === 'request' ? (
-          <form onSubmit={requestReset} className="flex flex-col gap-4">
-            <label className="flex flex-col gap-1 text-sm">
-              Email
-              <input
-                type="email"
-                required
-                autoComplete="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                className={inputClass}
-              />
-            </label>
+        <Card padding={6} width="100%">
+          <Stack gap={5}>
+            <Stack gap={1}>
+              <Heading level={1}>
+                {mode === 'request' ? 'Reset password' : 'Set a new password'}
+              </Heading>
+              <Text color="secondary" size="sm">
+                {mode === 'request'
+                  ? 'Enter your email and we will send a password reset link.'
+                  : 'Choose a new password with at least 8 characters.'}
+              </Text>
+            </Stack>
 
-            <Turnstile onToken={setCaptchaToken} />
+            {mode === 'request' ? (
+              <Stack as="form" onSubmit={requestReset} gap={4}>
+                <TextInput
+                  type="email"
+                  label="Email"
+                  value={email}
+                  onChange={(value) => setEmail(value)}
+                  autoComplete="email"
+                  placeholder="you@example.com"
+                  isRequired
+                  width="100%"
+                />
 
-            <button
-              type="submit"
-              disabled={busy}
-              className="rounded-[var(--radius-sm)] bg-[var(--color-primary)] px-3 py-2 text-sm font-medium text-[var(--color-primary-text)] disabled:opacity-60"
-            >
-              {busy ? 'Sending…' : 'Send reset link'}
-            </button>
-          </form>
-        ) : (
-          <form onSubmit={updatePassword} className="flex flex-col gap-4">
-            <label className="flex flex-col gap-1 text-sm">
-              New password
-              <input
-                type="password"
-                required
-                minLength={8}
-                autoComplete="new-password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                className={inputClass}
-              />
-            </label>
+                <Turnstile onToken={setCaptchaToken} />
 
-            <button
-              type="submit"
-              disabled={busy}
-              className="rounded-[var(--radius-sm)] bg-[var(--color-primary)] px-3 py-2 text-sm font-medium text-[var(--color-primary-text)] disabled:opacity-60"
-            >
-              {busy ? 'Saving…' : 'Save new password'}
-            </button>
-          </form>
-        )}
+                <Button
+                  type="submit"
+                  variant="primary"
+                  label={busy ? 'Sending…' : 'Send reset link'}
+                  isLoading={busy}
+                  width="100%"
+                />
+              </Stack>
+            ) : (
+              <Stack as="form" onSubmit={updatePassword} gap={4}>
+                <TextInput
+                  type="password"
+                  label="New password"
+                  description="At least 8 characters."
+                  value={password}
+                  onChange={(value) => setPassword(value)}
+                  autoComplete="new-password"
+                  isRequired
+                  width="100%"
+                />
 
-        {error && (
-          <p role="alert" className="text-sm text-[var(--color-danger)]">
-            {error}
-          </p>
-        )}
-        {message && <p className="text-sm text-[var(--color-success)]">{message}</p>}
+                <Button
+                  type="submit"
+                  variant="primary"
+                  label={busy ? 'Saving…' : 'Save new password'}
+                  isLoading={busy}
+                  width="100%"
+                />
+              </Stack>
+            )}
 
-        <p className="text-sm text-[var(--color-muted)]">
-          <Link to="/login" className="underline">
-            Back to sign in
+            {error && <Banner status="error" title={error} />}
+            {message && <Banner status="success" title={message} />}
+
+            <Link href="/login" size="sm">
+              Back to sign in
+            </Link>
+          </Stack>
+        </Card>
+
+        <HStack hAlign="center" gap={4} wrap="wrap">
+          <Link href={LEGAL.termsUrl} isExternalLink size="sm" color="secondary">
+            Terms of Service
           </Link>
-        </p>
-      </div>
-    </main>
+          <Link href={LEGAL.privacyUrl} isExternalLink size="sm" color="secondary">
+            Privacy Policy
+          </Link>
+        </HStack>
+      </Stack>
+    </Stack>
   )
 }

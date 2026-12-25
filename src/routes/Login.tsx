@@ -1,134 +1,217 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
+import { Banner } from '@astryxdesign/core/Banner'
+import { Button } from '@astryxdesign/core/Button'
+import { Card } from '@astryxdesign/core/Card'
+import { Divider } from '@astryxdesign/core/Divider'
+import { Heading } from '@astryxdesign/core/Heading'
+import { Link } from '@astryxdesign/core/Link'
+import { HStack, Stack } from '@astryxdesign/core/Stack'
+import { Text } from '@astryxdesign/core/Text'
+import { TextInput } from '@astryxdesign/core/TextInput'
+import { BrandMark } from '../components/BrandMark.tsx'
 import { Turnstile } from '../components/Turnstile.tsx'
 import { friendlyAuthError } from '../lib/authErrors.ts'
+import { LEGAL } from '../lib/legal.ts'
+import { sanitizeNextPath } from '../lib/safeRedirect.ts'
 import { supabase } from '../lib/supabase.ts'
 
-const inputClass =
-  'rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm outline-none focus:border-[var(--color-primary)]'
-
-const oauthButtonClass =
-  'flex w-full items-center justify-center gap-2 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm outline-none hover:bg-[#f3f4f6]'
-
-function OAuthButton({ provider, label }: { provider: 'github' | 'google'; label: string }) {
-  async function onClick() {
-    const { error } = await supabase.auth.signInWithOAuth({ provider })
-    if (error) {
-      // signInWithOAuth redirects, so this only runs on error
-      console.error('OAuth error:', error.message)
-    }
+type SignInFunctionResponse = {
+  session?: {
+    access_token: string
+    refresh_token: string
   }
+}
 
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={oauthButtonClass}
-    >
-      <span>{label}</span>
-    </button>
-  )
+function isFunctionUnavailable(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false
+  const err = error as { name?: string; context?: unknown }
+  if (err.name === 'FunctionsFetchError' || err.name === 'FunctionsRelayError') return true
+  if (err.context instanceof Response && err.context.status === 404) return true
+  return false
+}
+
+function isRateLimited(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false
+  const err = error as { context?: unknown }
+  return err.context instanceof Response && err.context.status === 429
 }
 
 export default function Login() {
   const navigate = useNavigate()
-  const [email, setEmail] = useState('')
+  const [searchParams] = useSearchParams()
+  const nextPath = sanitizeNextPath(searchParams.get('next'))
+
+  const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
   const [captchaToken, setCaptchaToken] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+  async function onOAuth(provider: 'github' | 'google') {
+    setError(null)
+    const { error: oauthError } = await supabase.auth.signInWithOAuth({
+      provider,
+      options: {
+        redirectTo: `${window.location.origin}${nextPath}`,
+      },
+    })
+    if (oauthError) {
+      setError(friendlyAuthError(oauthError))
+    }
+  }
+
+  async function onSubmit(event: FormEvent<HTMLElement>) {
     event.preventDefault()
+    const trimmed = identifier.trim()
+    if (!trimmed || !password) {
+      setError('Invalid credentials.')
+      return
+    }
+
     setBusy(true)
     setError(null)
 
-    const { error: signInError } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-      options: { captchaToken: captchaToken ?? undefined },
-    })
+    const { data, error: fnError } = await supabase.functions.invoke<SignInFunctionResponse>(
+      'auth-sign-in',
+      {
+        body: {
+          identifier: trimmed,
+          password,
+          captchaToken: captchaToken ?? undefined,
+        },
+      },
+    )
 
-    setBusy(false)
-    if (signInError) {
-      setError(friendlyAuthError(signInError))
+    if (!fnError && data?.session?.access_token && data?.session?.refresh_token) {
+      const { error: sessionError } = await supabase.auth.setSession({
+        access_token: data.session.access_token,
+        refresh_token: data.session.refresh_token,
+      })
+      setBusy(false)
+      if (sessionError) {
+        setError('Invalid credentials.')
+        return
+      }
+      navigate(nextPath, { replace: true })
       return
     }
-    navigate('/')
+
+    // Local dev fallback only when Edge Functions are not served and the identifier is an email.
+    if (fnError && isFunctionUnavailable(fnError) && trimmed.includes('@')) {
+      const { error: fallbackError } = await supabase.auth.signInWithPassword({
+        email: trimmed,
+        password,
+        options: { captchaToken: captchaToken ?? undefined },
+      })
+      setBusy(false)
+      if (fallbackError) {
+        setError('Invalid credentials.')
+        return
+      }
+      navigate(nextPath, { replace: true })
+      return
+    }
+
+    setBusy(false)
+    if (isRateLimited(fnError)) {
+      setError('Too many attempts. Wait a minute and try again.')
+      return
+    }
+    setError('Invalid credentials.')
   }
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-[var(--color-bg)] px-4 font-[var(--font-sans)] text-[var(--color-text)]">
-      <form
-        onSubmit={onSubmit}
-        className="flex w-full max-w-sm flex-col gap-4 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-6"
-      >
-        <h1 className="text-xl font-semibold">Sign in</h1>
+    <Stack as="main" minHeight="100dvh" hAlign="center" vAlign="center" padding={4} gap={6}>
+      <Stack width="100%" maxWidth={440} gap={5} hAlign="center">
+        <BrandMark />
 
-        <OAuthButton provider="github" label="Continue with GitHub" />
-        <OAuthButton provider="google" label="Continue with Google" />
+        <Card padding={6} width="100%">
+          <Stack gap={5}>
+            <Stack gap={1}>
+              <Heading level={1}>Sign in</Heading>
+              <Text color="secondary" size="sm">
+                Sign in to the Decbricks contributor portal with your email or handle.
+              </Text>
+            </Stack>
 
-        <div className="relative">
-          <div className="absolute inset-0 flex items-center">
-            <span className="w-full border-t border-[var(--color-border)]" />
-          </div>
-          <span className="relative flex justify-center px-2 text-xs text-[var(--color-muted)] bg-[var(--color-surface)]">
-            Or sign in with email
-          </span>
-        </div>
+            <Stack as="form" onSubmit={onSubmit} gap={4}>
+              <TextInput
+                label="Email or handle"
+                value={identifier}
+                onChange={(value) => setIdentifier(value)}
+                autoComplete="username"
+                autoCapitalize="none"
+                placeholder="you@example.com or handle"
+                isRequired
+                width="100%"
+              />
 
-        <label className="flex flex-col gap-1 text-sm">
-          Email
-          <input
-            type="email"
-            required
-            autoComplete="email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            className={inputClass}
-          />
-        </label>
+              <TextInput
+                type="password"
+                label="Password"
+                value={password}
+                onChange={(value) => setPassword(value)}
+                autoComplete="current-password"
+                isRequired
+                width="100%"
+              />
 
-        <label className="flex flex-col gap-1 text-sm">
-          Password
-          <input
-            type="password"
-            required
-            autoComplete="current-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            className={inputClass}
-          />
-        </label>
+              <Turnstile onToken={setCaptchaToken} />
 
-        <Turnstile onToken={setCaptchaToken} />
+              {error && <Banner status="error" title={error} />}
 
-        {error && (
-          <p role="alert" className="text-sm text-[var(--color-danger)]">
-            {error}
-          </p>
-        )}
+              <Button
+                type="submit"
+                variant="primary"
+                label={busy ? 'Signing in…' : 'Sign in'}
+                isLoading={busy}
+                width="100%"
+              />
+            </Stack>
 
-        <button
-          type="submit"
-          disabled={busy}
-          className="rounded-[var(--radius-sm)] bg-[var(--color-primary)] px-3 py-2 text-sm font-medium text-[var(--color-primary-text)] disabled:opacity-60"
-        >
-          {busy ? 'Signing in…' : 'Sign in'}
-        </button>
+            <Divider label="Or continue with" />
 
-        <p className="text-sm text-[var(--color-muted)]">
-          New here?{' '}
-          <Link to="/signup" className="underline">
-            Create an account
+            <Stack gap={2}>
+              <Button
+                type="button"
+                variant="secondary"
+                label="Continue with GitHub"
+                width="100%"
+                onClick={() => void onOAuth('github')}
+              />
+              <Button
+                type="button"
+                variant="secondary"
+                label="Continue with Google"
+                width="100%"
+                onClick={() => void onOAuth('google')}
+              />
+            </Stack>
+
+            <HStack hAlign="between" wrap="wrap" gap={2}>
+              <Text size="sm" color="secondary">
+                New here?{' '}
+                <Link href="/signup" size="sm">
+                  Create an account
+                </Link>
+              </Text>
+              <Link href="/reset" size="sm">
+                Forgot password?
+              </Link>
+            </HStack>
+          </Stack>
+        </Card>
+
+        <HStack hAlign="center" gap={4} wrap="wrap">
+          <Link href={LEGAL.termsUrl} isExternalLink size="sm" color="secondary">
+            Terms of Service
           </Link>
-        </p>
-        <p className="text-sm text-[var(--color-muted)]">
-          <Link to="/reset" className="underline">
-            Forgot your password?
+          <Link href={LEGAL.privacyUrl} isExternalLink size="sm" color="secondary">
+            Privacy Policy
           </Link>
-        </p>
-      </form>
-    </main>
+        </HStack>
+      </Stack>
+    </Stack>
   )
 }

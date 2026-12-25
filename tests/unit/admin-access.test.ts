@@ -1,6 +1,7 @@
 // Unit test for the admin access control logic used by RequireAdmin (T1.8).
 // Mirrors the guard: only an active admin may enter /admin/* routes.
 import { describe, expect, it } from 'vitest'
+import { validStatusTransitions } from '../../src/lib/adminTransitions.ts'
 
 function canAccessAdmin(
   globalRole: 'contributor' | 'lead' | 'exec_pm' | 'admin' | null,
@@ -44,5 +45,24 @@ describe('admin access control', () => {
 
   it('denies when there is no profile', () => {
     expect(canAccessAdmin(null, null)).toBe(false)
+  })
+})
+
+describe('validStatusTransitions', () => {
+  it('allows applied -> active or rejected', () => {
+    expect(validStatusTransitions('applied')).toEqual(['active', 'rejected'])
+  })
+
+  it('allows active -> suspended', () => {
+    expect(validStatusTransitions('active')).toEqual(['suspended'])
+  })
+
+  it('allows suspended -> active', () => {
+    expect(validStatusTransitions('suspended')).toEqual(['active'])
+  })
+
+  it('disallows transitions from onboarding and rejected', () => {
+    expect(validStatusTransitions('onboarding')).toEqual([])
+    expect(validStatusTransitions('rejected')).toEqual([])
   })
 })

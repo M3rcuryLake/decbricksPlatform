@@ -2,7 +2,7 @@
 // consent row records what was accepted.
 export const LEGAL = {
   version: 'draft',
-  termsUrl: '',
-  privacyUrl: '',
-  confidentialityUrl: '',
+  termsUrl: 'https://decbricks.com/terms',
+  privacyUrl: 'https://decbricks.com/privacy',
+  confidentialityUrl: 'https://decbricks.com/terms#confidentiality',
 } as const

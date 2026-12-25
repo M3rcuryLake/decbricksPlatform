@@ -1,13 +1,32 @@
-import { useEffect, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Navigate, useNavigate } from 'react-router'
+import { Banner } from '@astryxdesign/core/Banner'
+import { Button } from '@astryxdesign/core/Button'
+import { Card } from '@astryxdesign/core/Card'
+import { CheckboxInput } from '@astryxdesign/core/CheckboxInput'
+import { Divider } from '@astryxdesign/core/Divider'
+import { FileInput } from '@astryxdesign/core/FileInput'
+import { Grid } from '@astryxdesign/core/Grid'
+import { Heading } from '@astryxdesign/core/Heading'
+import { Link } from '@astryxdesign/core/Link'
+import { Selector } from '@astryxdesign/core/Selector'
+import { Spinner } from '@astryxdesign/core/Spinner'
+import { HStack, Stack } from '@astryxdesign/core/Stack'
+import { Text } from '@astryxdesign/core/Text'
+import { TextArea } from '@astryxdesign/core/TextArea'
+import { TextInput } from '@astryxdesign/core/TextInput'
+import { Token } from '@astryxdesign/core/Token'
+import { BrandMark } from '../components/BrandMark.tsx'
 import { useAuth } from '../lib/authContext.ts'
 import { LEGAL } from '../lib/legal.ts'
-import { missingOnboardingItems, type OnboardingForm } from '../lib/onboardingValidation.ts'
+import {
+  MAX_RESUME_BYTES,
+  missingOnboardingItems,
+  validateResumeFile,
+  type OnboardingForm,
+} from '../lib/onboardingValidation.ts'
 import { destinationForStatus } from '../lib/statusRouting.ts'
 import { supabase } from '../lib/supabase.ts'
-
-const inputClass =
-  'rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm outline-none focus:border-[var(--color-primary)]'
 
 type FormState = OnboardingForm
 
@@ -24,16 +43,12 @@ const EMPTY_FORM: FormState = {
   achievements: '',
 }
 
-type Skill = { id: number; name: string }
+const YEAR_OPTIONS = [1, 2, 3, 4, 5, 6].map((year) => ({
+  value: String(year),
+  label: `Year ${year}`,
+}))
 
-function LegalLink({ url, children }: { url: string; children: ReactNode }) {
-  if (!url) return <span>{children}</span>
-  return (
-    <a href={url} target="_blank" rel="noreferrer" className="underline">
-      {children}
-    </a>
-  )
-}
+type Skill = { id: number; name: string }
 
 export default function Onboarding() {
   const { profile, refreshProfile, signOut } = useAuth()
@@ -44,9 +59,16 @@ export default function Onboarding() {
   const [skills, setSkills] = useState<Skill[]>([])
   const [mySkillIds, setMySkillIds] = useState<number[]>([])
   const [newSkill, setNewSkill] = useState('')
+  const [resumeFile, setResumeFile] = useState<File | null>(null)
   const [resumeUploaded, setResumeUploaded] = useState(false)
+  const [resumeUploading, setResumeUploading] = useState(false)
   const [resumeError, setResumeError] = useState<string | null>(null)
-  const [consents, setConsents] = useState({ terms: false, age: false, confidentiality: false, directory: false })
+  const [consents, setConsents] = useState({
+    terms: false,
+    age: false,
+    confidentiality: false,
+    directory: false,
+  })
   const [missing, setMissing] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState<string | null>(null)
@@ -62,7 +84,7 @@ export default function Onboarding() {
         supabase
           .from('profiles')
           .select(
-            'full_name, handle, university, course, year, grad_year, bio, linkedin_url, github_url, achievements',
+            'full_name, handle, university, course, year, grad_year, bio, linkedin_url, github_url, achievements, directory_visible',
           )
           .eq('id', userId)
           .single(),
@@ -86,6 +108,10 @@ export default function Onboarding() {
           github_url: row.github_url ?? '',
           achievements: row.achievements ?? '',
         })
+        setConsents((current) => ({
+          ...current,
+          directory: Boolean(row.directory_visible),
+        }))
       }
       if (skillsRes.data) setSkills(skillsRes.data as Skill[])
       if (mineRes.data) setMySkillIds(mineRes.data.map((mine) => mine.skill_id as number))
@@ -108,6 +134,7 @@ export default function Onboarding() {
 
   async function saveProgress(showMessage = true): Promise<boolean> {
     if (!userId) return false
+    setError(null)
     const { error: saveError } = await supabase
       .from('profiles')
       .update({
@@ -121,6 +148,7 @@ export default function Onboarding() {
         linkedin_url: form.linkedin_url.trim() || null,
         github_url: form.github_url.trim() || null,
         achievements: form.achievements.trim() || null,
+        directory_visible: consents.directory,
       })
       .eq('id', userId)
 
@@ -180,30 +208,31 @@ export default function Onboarding() {
     }
   }
 
-  async function onResumeChange(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0]
+  async function onResumeChange(selected: File | File[] | null) {
+    const file = Array.isArray(selected) ? selected[0] ?? null : selected
+    setResumeFile(file)
     if (!file || !userId) return
 
     setResumeError(null)
-    if (file.type !== 'application/pdf') {
-      setResumeError('Resume must be a PDF.')
-      return
-    }
-    if (file.size > 1.5 * 1024 * 1024) {
-      setResumeError('Resume must be 1.5 MB or smaller.')
+    const validationError = await validateResumeFile(file)
+    if (validationError) {
+      setResumeError(validationError)
       return
     }
 
+    setResumeUploading(true)
     const path = `${userId}/resume.pdf`
     const upload = await supabase.storage
       .from('resumes')
       .upload(path, file, { contentType: 'application/pdf', upsert: true })
     if (upload.error) {
+      setResumeUploading(false)
       setResumeError(upload.error.message)
       return
     }
 
     const row = await supabase.from('resumes').upsert({ user_id: userId, storage_path: path })
+    setResumeUploading(false)
     if (row.error) {
       setResumeError(row.error.message)
       return
@@ -211,7 +240,7 @@ export default function Onboarding() {
     setResumeUploaded(true)
   }
 
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+  async function onSubmit(event: FormEvent<HTMLElement>) {
     event.preventDefault()
     if (!userId) return
 
@@ -233,7 +262,12 @@ export default function Onboarding() {
       const consentRows = [
         { user_id: userId, kind: 'terms_privacy', version: LEGAL.version, granted: consents.terms },
         { user_id: userId, kind: 'age_18', version: LEGAL.version, granted: consents.age },
-        { user_id: userId, kind: 'confidentiality', version: LEGAL.version, granted: consents.confidentiality },
+        {
+          user_id: userId,
+          kind: 'confidentiality',
+          version: LEGAL.version,
+          granted: consents.confidentiality,
+        },
         { user_id: userId, kind: 'directory', version: LEGAL.version, granted: consents.directory },
       ]
       const { error: consentError } = await supabase.from('consents').insert(consentRows)
@@ -263,293 +297,295 @@ export default function Onboarding() {
 
   if (loading) {
     return (
-      <main className="flex min-h-dvh items-center justify-center bg-[var(--color-bg)] font-[var(--font-sans)] text-[var(--color-muted)]">
-        Loading…
-      </main>
+      <Stack as="main" minHeight="100dvh" hAlign="center" vAlign="center" padding={4}>
+        <Spinner size="lg" label="Loading your profile…" />
+      </Stack>
     )
   }
 
   return (
-    <main className="flex min-h-dvh justify-center bg-[var(--color-bg)] px-4 py-10 font-[var(--font-sans)] text-[var(--color-text)]">
-      <form
-        onSubmit={onSubmit}
-        className="flex w-full max-w-2xl flex-col gap-6 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-6"
-      >
-        <div className="flex flex-col gap-1">
-          <h1 className="text-xl font-semibold">Complete your profile</h1>
-          <p className="text-sm text-[var(--color-muted)]">
-            An admin reviews your profile before you get access to the community.
-          </p>
-          {profile?.status === 'rejected' && (
-            <p className="text-sm text-[var(--color-danger)]">
-              Your last submission was not approved. Fix the items and submit again.
-            </p>
-          )}
-        </div>
+    <Stack as="main" minHeight="100dvh" hAlign="center" paddingInline={4} paddingBlock={8} gap={6}>
+      <Stack width="100%" maxWidth={720} gap={5}>
+        <HStack hAlign="between" vAlign="center" wrap="wrap" gap={3}>
+          <BrandMark />
+          <Button type="button" variant="ghost" size="sm" label="Sign out" onClick={() => void signOut()} />
+        </HStack>
 
-        <section className="grid gap-4 sm:grid-cols-2">
-          <label className="flex flex-col gap-1 text-sm">
-            Full name
-            <input
-              required
-              value={form.full_name}
-              onChange={(event) => setField('full_name', event.target.value)}
-              className={inputClass}
-            />
-          </label>
+        <Card padding={6} width="100%">
+          <Stack as="form" onSubmit={onSubmit} gap={6}>
+            <Stack gap={2}>
+              <Heading level={1}>Complete your profile</Heading>
+              <Text color="secondary" size="sm">
+                An admin reviews your contributor profile before granting access to the platform.
+              </Text>
+              {profile?.status === 'rejected' && (
+                <Banner
+                  status="warning"
+                  title="Your last submission was not approved"
+                  description="Update the required details below and submit again for review."
+                />
+              )}
+            </Stack>
 
-          <label className="flex flex-col gap-1 text-sm">
-            Handle
-            <input
-              required
-              pattern="[a-z0-9_]{3,30}"
-              title="3-30 lowercase letters, numbers or underscore"
-              value={form.handle}
-              onChange={(event) => setField('handle', event.target.value)}
-              className={inputClass}
-            />
-            <span className="text-xs text-[var(--color-muted)]">Your profile lives at /u/&lt;handle&gt;.</span>
-          </label>
+            <Grid columns={{ minWidth: 240, max: 2 }} gap={4}>
+              <TextInput
+                label="Full name"
+                value={form.full_name}
+                onChange={(value) => setField('full_name', value)}
+                isRequired
+                width="100%"
+              />
 
-          <label className="flex flex-col gap-1 text-sm">
-            University
-            <input
-              required
-              value={form.university}
-              onChange={(event) => setField('university', event.target.value)}
-              className={inputClass}
-            />
-          </label>
+              <TextInput
+                label="Handle"
+                description="3-30 lowercase letters, numbers or underscore. Lives at /u/<handle>."
+                value={form.handle}
+                onChange={(value) => setField('handle', value)}
+                autoCapitalize="none"
+                isRequired
+                width="100%"
+              />
 
-          <label className="flex flex-col gap-1 text-sm">
-            Course
-            <input
-              required
-              value={form.course}
-              onChange={(event) => setField('course', event.target.value)}
-              className={inputClass}
-            />
-          </label>
+              <TextInput
+                label="University"
+                value={form.university}
+                onChange={(value) => setField('university', value)}
+                isRequired
+                width="100%"
+              />
 
-          <label className="flex flex-col gap-1 text-sm">
-            Year
-            <select
-              required
-              value={form.year}
-              onChange={(event) => setField('year', event.target.value)}
-              className={inputClass}
-            >
-              <option value="">Select year</option>
-              {[1, 2, 3, 4, 5, 6].map((year) => (
-                <option key={year} value={year}>
-                  {year}
-                </option>
-              ))}
-            </select>
-          </label>
+              <TextInput
+                label="Course"
+                value={form.course}
+                onChange={(value) => setField('course', value)}
+                isRequired
+                width="100%"
+              />
 
-          <label className="flex flex-col gap-1 text-sm">
-            Graduation year
-            <input
-              type="number"
-              required
-              min={2000}
-              max={2040}
-              value={form.grad_year}
-              onChange={(event) => setField('grad_year', event.target.value)}
-              className={inputClass}
-            />
-          </label>
-        </section>
+              <Selector
+                label="Year"
+                placeholder="Select year"
+                options={YEAR_OPTIONS}
+                value={form.year || undefined}
+                onChange={(value) => setField('year', value ?? '')}
+                isRequired
+                width="100%"
+              />
 
-        <section className="flex flex-col gap-4">
-          <h2 className="text-base font-semibold">About you</h2>
+              <TextInput
+                label="Graduation year"
+                inputMode="numeric"
+                placeholder="2027"
+                value={form.grad_year}
+                onChange={(value) => setField('grad_year', value)}
+                isRequired
+                width="100%"
+              />
+            </Grid>
 
-          <label className="flex flex-col gap-1 text-sm">
-            Bio
-            <textarea
-              required
-              maxLength={500}
-              rows={3}
-              value={form.bio}
-              onChange={(event) => setField('bio', event.target.value)}
-              className={inputClass}
-            />
-            <span className="self-end text-xs text-[var(--color-muted)]">{form.bio.length}/500</span>
-          </label>
+            <Divider />
 
-          <label className="flex flex-col gap-1 text-sm">
-            Achievements (optional)
-            <textarea
-              maxLength={1000}
-              rows={2}
-              value={form.achievements}
-              onChange={(event) => setField('achievements', event.target.value)}
-              className={inputClass}
-            />
-          </label>
-        </section>
+            <Stack gap={4}>
+              <Heading level={2}>About you</Heading>
 
-        <section className="grid gap-4 sm:grid-cols-2">
-          <label className="flex flex-col gap-1 text-sm">
-            LinkedIn URL
-            <input
-              type="url"
-              required
-              placeholder="https://linkedin.com/in/…"
-              value={form.linkedin_url}
-              onChange={(event) => setField('linkedin_url', event.target.value)}
-              className={inputClass}
-            />
-          </label>
+              <TextArea
+                label="Bio"
+                description={`${form.bio.length}/500 characters`}
+                maxLength={500}
+                rows={3}
+                value={form.bio}
+                onChange={(value) => setField('bio', value)}
+                isRequired
+                width="100%"
+              />
 
-          <label className="flex flex-col gap-1 text-sm">
-            GitHub URL
-            <input
-              type="url"
-              required
-              placeholder="https://github.com/…"
-              value={form.github_url}
-              onChange={(event) => setField('github_url', event.target.value)}
-              className={inputClass}
-            />
-          </label>
-        </section>
+              <TextArea
+                label="Achievements"
+                isOptional
+                maxLength={1000}
+                rows={2}
+                value={form.achievements}
+                onChange={(value) => setField('achievements', value)}
+                width="100%"
+              />
 
-        <section className="flex flex-col gap-2">
-          <h2 className="text-base font-semibold">Resume</h2>
-          <input type="file" accept="application/pdf,.pdf" onChange={(event) => void onResumeChange(event)} />
-          <p className="text-xs text-[var(--color-muted)]">
-            PDF only, 1.5 MB max. {resumeUploaded ? 'Currently uploaded.' : 'Not uploaded yet.'}
-          </p>
-          {resumeError && <p className="text-sm text-[var(--color-danger)]">{resumeError}</p>}
-        </section>
+              <Grid columns={{ minWidth: 240, max: 2 }} gap={4}>
+                <TextInput
+                  type="url"
+                  label="LinkedIn URL"
+                  placeholder="https://linkedin.com/in/..."
+                  value={form.linkedin_url}
+                  onChange={(value) => setField('linkedin_url', value)}
+                  isRequired
+                  width="100%"
+                />
 
-        <section className="flex flex-col gap-3">
-          <h2 className="text-base font-semibold">Skills</h2>
-          <div className="flex flex-wrap gap-2">
-            {skills.map((skill) => {
-              const selected = mySkillIds.includes(skill.id)
-              return (
-                <button
-                  key={skill.id}
+                <TextInput
+                  type="url"
+                  label="GitHub URL"
+                  placeholder="https://github.com/..."
+                  value={form.github_url}
+                  onChange={(value) => setField('github_url', value)}
+                  isRequired
+                  width="100%"
+                />
+              </Grid>
+            </Stack>
+
+            <Divider />
+
+            <Stack gap={3}>
+              <Heading level={2}>Resume</Heading>
+              <FileInput
+                label="Resume (PDF)"
+                description={
+                  resumeUploaded
+                    ? 'PDF only, 5 MB max. Currently uploaded.'
+                    : 'PDF only, 5 MB max. Not uploaded yet.'
+                }
+                accept="application/pdf,.pdf"
+                maxSize={MAX_RESUME_BYTES}
+                value={resumeFile}
+                onChange={(files) => void onResumeChange(files)}
+                isLoading={resumeUploading}
+                isRequired
+                width="100%"
+                status={
+                  resumeError
+                    ? { type: 'error', message: resumeError }
+                    : resumeUploaded
+                      ? { type: 'success', message: 'Resume uploaded.' }
+                      : undefined
+                }
+              />
+            </Stack>
+
+            <Divider />
+
+            <Stack gap={3}>
+              <Heading level={2}>Skills</Heading>
+              <Text color="secondary" size="sm">
+                Select at least one skill or add a new one below.
+              </Text>
+              <HStack wrap="wrap" gap={2}>
+                {skills.map((skill) => {
+                  const selected = mySkillIds.includes(skill.id)
+                  return (
+                    <Token
+                      key={skill.id}
+                      label={skill.name}
+                      color={selected ? 'blue' : 'default'}
+                      onClick={() => void toggleSkill(skill.id)}
+                      onRemove={
+                        selected
+                          ? (event) => {
+                              event.stopPropagation()
+                              void toggleSkill(skill.id)
+                            }
+                          : undefined
+                      }
+                    />
+                  )
+                })}
+              </HStack>
+              <HStack gap={2} vAlign="end">
+                <TextInput
+                  label="Add a new skill"
+                  isLabelHidden
+                  placeholder="Add a new skill"
+                  value={newSkill}
+                  onChange={(value) => setNewSkill(value)}
+                  onEnter={() => void addNewSkill()}
+                  width="100%"
+                />
+                <Button
                   type="button"
-                  aria-pressed={selected}
-                  onClick={() => void toggleSkill(skill.id)}
-                  className={
-                    selected
-                      ? 'rounded-full border border-[var(--color-primary)] bg-[var(--color-primary)] px-3 py-1 text-xs text-[var(--color-primary-text)]'
-                      : 'rounded-full border border-[var(--color-border)] px-3 py-1 text-xs'
-                  }
-                >
-                  {skill.name}
-                </button>
-              )
-            })}
-          </div>
-          <div className="flex gap-2">
-            <input
-              value={newSkill}
-              onChange={(event) => setNewSkill(event.target.value)}
-              placeholder="Add a new skill"
-              className={`${inputClass} flex-1`}
-            />
-            <button
-              type="button"
-              onClick={() => void addNewSkill()}
-              className="rounded-[var(--radius-sm)] border border-[var(--color-border)] px-3 py-2 text-sm"
-            >
-              Add
-            </button>
-          </div>
-        </section>
+                  variant="secondary"
+                  label="Add"
+                  onClick={() => void addNewSkill()}
+                />
+              </HStack>
+            </Stack>
 
-        <section className="flex flex-col gap-3">
-          <h2 className="text-base font-semibold">Consents</h2>
-          <p className="text-xs text-[var(--color-muted)]">Legal text version: {LEGAL.version}</p>
+            <Divider />
 
-          <label className="flex items-start gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={consents.terms}
-              onChange={(event) => setConsents((c) => ({ ...c, terms: event.target.checked }))}
-            />
-            <span>
-              I accept the <LegalLink url={LEGAL.termsUrl}>Terms of Service</LegalLink> and{' '}
-              <LegalLink url={LEGAL.privacyUrl}>Privacy Policy</LegalLink>.
-            </span>
-          </label>
+            <Stack gap={3}>
+              <Stack gap={1}>
+                <Heading level={2}>Consents</Heading>
+                <Text size="sm" color="secondary">
+                  Legal text version: {LEGAL.version}
+                </Text>
+                <HStack gap={4} wrap="wrap">
+                  <Link href={LEGAL.termsUrl} isExternalLink size="sm">
+                    Terms of Service
+                  </Link>
+                  <Link href={LEGAL.privacyUrl} isExternalLink size="sm">
+                    Privacy Policy
+                  </Link>
+                  <Link href={LEGAL.confidentialityUrl} isExternalLink size="sm">
+                    Confidentiality Terms
+                  </Link>
+                </HStack>
+              </Stack>
 
-          <label className="flex items-start gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={consents.age}
-              onChange={(event) => setConsents((c) => ({ ...c, age: event.target.checked }))}
-            />
-            <span>I confirm that I am 18 or older.</span>
-          </label>
+              <CheckboxInput
+                label="I accept the Terms of Service and Privacy Policy."
+                value={consents.terms}
+                onChange={(checked) => setConsents((c) => ({ ...c, terms: checked }))}
+                isRequired
+              />
 
-          <label className="flex items-start gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={consents.confidentiality}
-              onChange={(event) => setConsents((c) => ({ ...c, confidentiality: event.target.checked }))}
-            />
-            <span>
-              I agree to keep client project briefs confidential (
-              <LegalLink url={LEGAL.confidentialityUrl}>confidentiality terms</LegalLink>).
-            </span>
-          </label>
+              <CheckboxInput
+                label="I confirm that I am 18 or older."
+                value={consents.age}
+                onChange={(checked) => setConsents((c) => ({ ...c, age: checked }))}
+                isRequired
+              />
 
-          <label className="flex items-start gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={consents.directory}
-              onChange={(event) => setConsents((c) => ({ ...c, directory: event.target.checked }))}
-            />
-            <span>I allow other members to find me in the student directory. (Optional)</span>
-          </label>
-        </section>
+              <CheckboxInput
+                label="I agree to keep client project briefs confidential."
+                value={consents.confidentiality}
+                onChange={(checked) => setConsents((c) => ({ ...c, confidentiality: checked }))}
+                isRequired
+              />
 
-        {missing.length > 0 && (
-          <div role="alert" className="rounded-[var(--radius-sm)] border border-[var(--color-danger)] p-3 text-sm">
-            <p className="font-medium">Still missing:</p>
-            <ul className="list-disc pl-5">
-              {missing.map((item) => (
-                <li key={item}>{item}</li>
-              ))}
-            </ul>
-          </div>
-        )}
+              <CheckboxInput
+                label="I allow other members to find me in the contributor directory."
+                isOptional
+                value={consents.directory}
+                onChange={(checked) => setConsents((c) => ({ ...c, directory: checked }))}
+              />
+            </Stack>
 
-        {error && (
-          <p role="alert" className="text-sm text-[var(--color-danger)]">
-            {error}
-          </p>
-        )}
-        {saved && <p className="text-sm text-[var(--color-success)]">{saved}</p>}
+            {missing.length > 0 && (
+              <Banner
+                status="error"
+                title="Still missing required items"
+                description={missing.join(' · ')}
+              />
+            )}
 
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="submit"
-            disabled={busy}
-            className="rounded-[var(--radius-sm)] bg-[var(--color-primary)] px-4 py-2 text-sm font-medium text-[var(--color-primary-text)] disabled:opacity-60"
-          >
-            {busy ? 'Submitting…' : 'Submit for approval'}
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void saveProgress()}
-            className="rounded-[var(--radius-sm)] border border-[var(--color-border)] px-4 py-2 text-sm"
-          >
-            Save progress
-          </button>
-          <button type="button" onClick={() => void signOut()} className="text-sm underline">
-            Sign out
-          </button>
-        </div>
-      </form>
-    </main>
+            {error && <Banner status="error" title={error} />}
+            {saved && <Banner status="success" title={saved} />}
+
+            <HStack gap={3} wrap="wrap" vAlign="center">
+              <Button
+                type="submit"
+                variant="primary"
+                label={busy ? 'Submitting…' : 'Submit for approval'}
+                isLoading={busy}
+              />
+              <Button
+                type="button"
+                variant="secondary"
+                label="Save progress"
+                isDisabled={busy}
+                onClick={() => void saveProgress()}
+              />
+            </HStack>
+          </Stack>
+        </Card>
+      </Stack>
+    </Stack>
   )
 }

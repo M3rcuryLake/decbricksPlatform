@@ -1,34 +1,19 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
+import { Banner } from '@astryxdesign/core/Banner'
+import { Button } from '@astryxdesign/core/Button'
+import { Card } from '@astryxdesign/core/Card'
+import { Divider } from '@astryxdesign/core/Divider'
+import { Heading } from '@astryxdesign/core/Heading'
+import { Link } from '@astryxdesign/core/Link'
+import { HStack, Stack } from '@astryxdesign/core/Stack'
+import { Text } from '@astryxdesign/core/Text'
+import { TextInput } from '@astryxdesign/core/TextInput'
+import { BrandMark } from '../components/BrandMark.tsx'
 import { Turnstile } from '../components/Turnstile.tsx'
 import { friendlyAuthError } from '../lib/authErrors.ts'
+import { LEGAL } from '../lib/legal.ts'
 import { supabase } from '../lib/supabase.ts'
-
-const inputClass =
-  'rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm outline-none focus:border-[var(--color-primary)]'
-
-const oauthButtonClass =
-  'flex w-full items-center justify-center gap-2 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm outline-none hover:bg-[#f3f4f6]'
-
-function OAuthButton({ provider, label }: { provider: 'github' | 'google'; label: string }) {
-  async function onClick() {
-    const { error } = await supabase.auth.signInWithOAuth({ provider })
-    if (error) {
-      // signInWithOAuth redirects, so this only runs on error
-      console.error('OAuth error:', error.message)
-    }
-  }
-
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={oauthButtonClass}
-    >
-      <span>{label}</span>
-    </button>
-  )
-}
 
 export default function Signup() {
   const navigate = useNavigate()
@@ -40,10 +25,22 @@ export default function Signup() {
   const [sent, setSent] = useState(false)
   const [busy, setBusy] = useState(false)
 
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+  async function onOAuth(provider: 'github' | 'google') {
+    setError(null)
+    const { error: oauthError } = await supabase.auth.signInWithOAuth({ provider })
+    if (oauthError) {
+      setError(friendlyAuthError(oauthError))
+    }
+  }
+
+  async function onSubmit(event: FormEvent<HTMLElement>) {
     event.preventDefault()
     setError(null)
 
+    if (password.length < 8) {
+      setError('Password must be at least 8 characters.')
+      return
+    }
     if (password !== confirm) {
       setError('The two passwords do not match.')
       return
@@ -51,7 +48,7 @@ export default function Signup() {
 
     setBusy(true)
     const { data, error: signUpError } = await supabase.auth.signUp({
-      email,
+      email: email.trim(),
       password,
       options: {
         emailRedirectTo: window.location.origin,
@@ -64,7 +61,6 @@ export default function Signup() {
       setError(friendlyAuthError(signUpError))
       return
     }
-    // With email confirmation on there is no session yet.
     if (data.session) {
       navigate('/')
       return
@@ -73,101 +69,117 @@ export default function Signup() {
   }
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-[var(--color-bg)] px-4 font-[var(--font-sans)] text-[var(--color-text)]">
-      <form
-        onSubmit={onSubmit}
-        className="flex w-full max-w-sm flex-col gap-4 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-6"
-      >
-        <h1 className="text-xl font-semibold">Create an account</h1>
+    <Stack as="main" minHeight="100dvh" hAlign="center" vAlign="center" padding={4} gap={6}>
+      <Stack width="100%" maxWidth={440} gap={5} hAlign="center">
+        <BrandMark />
 
-        <OAuthButton provider="github" label="Continue with GitHub" />
-        <OAuthButton provider="google" label="Continue with Google" />
+        <Card padding={6} width="100%">
+          <Stack gap={5}>
+            <Stack gap={1}>
+              <Heading level={1}>Create an account</Heading>
+              <Text color="secondary" size="sm">
+                Apply to join the Decbricks contributor platform.
+              </Text>
+            </Stack>
 
-        <div className="relative">
-          <div className="absolute inset-0 flex items-center">
-            <span className="w-full border-t border-[var(--color-border)]" />
-          </div>
-          <span className="relative flex justify-center px-2 text-xs text-[var(--color-muted)] bg-[var(--color-surface)]">
-            Or sign up with email
-          </span>
-        </div>
+            {sent ? (
+              <Stack gap={4}>
+                <Banner
+                  status="success"
+                  title="Check your email"
+                  description={`We sent a confirmation link to ${email.trim()}. Open it, then sign in.`}
+                />
+                <Link href="/login" size="sm">
+                  Back to sign in
+                </Link>
+              </Stack>
+            ) : (
+              <>
+                <Stack as="form" onSubmit={onSubmit} gap={4}>
+                  <TextInput
+                    type="email"
+                    label="Email"
+                    value={email}
+                    onChange={(value) => setEmail(value)}
+                    autoComplete="email"
+                    placeholder="you@example.com"
+                    isRequired
+                    width="100%"
+                  />
 
-        {sent ? (
-          <>
-            <p className="text-sm">
-              Check your email: we sent a confirmation link to <strong>{email}</strong>. Open it, then sign in.
-            </p>
-            <p className="text-sm text-[var(--color-muted)]">
-              <Link to="/login" className="underline">
-                Back to sign in
-              </Link>
-            </p>
-          </>
-        ) : (
-          <>
-            <label className="flex flex-col gap-1 text-sm">
-              Email
-              <input
-                type="email"
-                required
-                autoComplete="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                className={inputClass}
-              />
-            </label>
+                  <TextInput
+                    type="password"
+                    label="Password"
+                    description="At least 8 characters."
+                    value={password}
+                    onChange={(value) => setPassword(value)}
+                    autoComplete="new-password"
+                    isRequired
+                    width="100%"
+                  />
 
-            <label className="flex flex-col gap-1 text-sm">
-              Password
-              <input
-                type="password"
-                required
-                minLength={8}
-                autoComplete="new-password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                className={inputClass}
-              />
-            </label>
+                  <TextInput
+                    type="password"
+                    label="Repeat password"
+                    value={confirm}
+                    onChange={(value) => setConfirm(value)}
+                    autoComplete="new-password"
+                    isRequired
+                    width="100%"
+                  />
 
-            <label className="flex flex-col gap-1 text-sm">
-              Repeat password
-              <input
-                type="password"
-                required
-                minLength={8}
-                autoComplete="new-password"
-                value={confirm}
-                onChange={(event) => setConfirm(event.target.value)}
-                className={inputClass}
-              />
-            </label>
+                  <Turnstile onToken={setCaptchaToken} />
 
-            <Turnstile onToken={setCaptchaToken} />
+                  {error && <Banner status="error" title={error} />}
 
-            {error && (
-              <p role="alert" className="text-sm text-[var(--color-danger)]">
-                {error}
-              </p>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    label={busy ? 'Creating…' : 'Create account'}
+                    isLoading={busy}
+                    width="100%"
+                  />
+                </Stack>
+
+                <Divider label="Or continue with" />
+
+                <Stack gap={2}>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    label="Continue with GitHub"
+                    width="100%"
+                    onClick={() => void onOAuth('github')}
+                  />
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    label="Continue with Google"
+                    width="100%"
+                    onClick={() => void onOAuth('google')}
+                  />
+                </Stack>
+
+                <Text size="sm" color="secondary">
+                  Already have an account?{' '}
+                  <Link href="/login" size="sm">
+                    Sign in
+                  </Link>
+                </Text>
+              </>
             )}
+          </Stack>
+        </Card>
 
-            <button
-              type="submit"
-              disabled={busy}
-              className="rounded-[var(--radius-sm)] bg-[var(--color-primary)] px-3 py-2 text-sm font-medium text-[var(--color-primary-text)] disabled:opacity-60"
-            >
-              {busy ? 'Creating…' : 'Create account'}
-            </button>
-
-            <p className="text-sm text-[var(--color-muted)]">
-              Already have an account?{' '}
-              <Link to="/login" className="underline">
-                Sign in
-              </Link>
-            </p>
-          </>
-        )}
-      </form>
-    </main>
+        <HStack hAlign="center" gap={4} wrap="wrap">
+          <Link href={LEGAL.termsUrl} isExternalLink size="sm" color="secondary">
+            Terms of Service
+          </Link>
+          <Link href={LEGAL.privacyUrl} isExternalLink size="sm" color="secondary">
+            Privacy Policy
+          </Link>
+        </HStack>
+      </Stack>
+    </Stack>
   )
 }
