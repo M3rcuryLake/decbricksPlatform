@@ -3,8 +3,10 @@ import { Avatar } from '@astryxdesign/core/Avatar'
 import { Badge } from '@astryxdesign/core/Badge'
 import { Banner } from '@astryxdesign/core/Banner'
 import { Button } from '@astryxdesign/core/Button'
+import { Card } from '@astryxdesign/core/Card'
 import { CheckboxInput } from '@astryxdesign/core/CheckboxInput'
 import { Divider } from '@astryxdesign/core/Divider'
+import { EmptyState } from '@astryxdesign/core/EmptyState'
 import { FileInput } from '@astryxdesign/core/FileInput'
 import { Grid } from '@astryxdesign/core/Grid'
 import { Heading } from '@astryxdesign/core/Heading'
@@ -12,7 +14,7 @@ import { Link } from '@astryxdesign/core/Link'
 import { List, ListItem } from '@astryxdesign/core/List'
 import { Section } from '@astryxdesign/core/Section'
 import { Selector } from '@astryxdesign/core/Selector'
-import { HStack, VStack } from '@astryxdesign/core/Stack'
+import { HStack, Stack, VStack } from '@astryxdesign/core/Stack'
 import { Switch } from '@astryxdesign/core/Switch'
 import { Text } from '@astryxdesign/core/Text'
 import { TextArea } from '@astryxdesign/core/TextArea'
@@ -96,7 +98,8 @@ export default function Profile() {
   const [resumeError, setResumeError] = useState<string | null>(null)
   const [resumeSuccess, setResumeSuccess] = useState<string | null>(null)
 
-  const [directoryVisible, setDirectoryVisible] = useState(Boolean(profile?.directory_visible))
+  const [directoryOverride, setDirectoryOverride] = useState<boolean | null>(null)
+  const directoryVisible = directoryOverride ?? Boolean(profile?.directory_visible)
   const [directoryBusy, setDirectoryBusy] = useState(false)
 
   const [hiddenFields, setHiddenFields] = useState<HideableField[]>(
@@ -116,7 +119,7 @@ export default function Profile() {
 
   function seedFromProfile() {
     if (!profile) return
-    setDirectoryVisible(Boolean(profile.directory_visible))
+    setDirectoryOverride(null)
     setHiddenFields((profile.hidden_fields ?? []) as HideableField[])
     setForm({
       bio: profile.bio ?? '',
@@ -196,8 +199,7 @@ export default function Profile() {
   async function handleDirectoryToggle(nextVal: boolean) {
     if (!userId) return
     setError(null)
-    const previous = directoryVisible
-    setDirectoryVisible(nextVal)
+    setDirectoryOverride(nextVal)
     setDirectoryBusy(true)
     try {
       const { error: updateError } = await supabase
@@ -205,7 +207,7 @@ export default function Profile() {
         .update({ directory_visible: nextVal })
         .eq('id', userId)
       if (updateError) {
-        setDirectoryVisible(previous)
+        setDirectoryOverride(null)
         showToast({ body: updateError.message, type: 'error', uniqueID: 'dir-toggle' })
         return
       }
@@ -217,12 +219,13 @@ export default function Profile() {
         granted: nextVal,
       })
       if (consentError) {
-        setDirectoryVisible(previous)
+        setDirectoryOverride(null)
         showToast({ body: consentError.message, type: 'error', uniqueID: 'dir-toggle' })
         return
       }
 
       await refreshProfile()
+      setDirectoryOverride(null)
       showToast({
         body: nextVal ? 'Visible in directory' : 'Hidden from directory',
         uniqueID: 'dir-toggle',
@@ -390,55 +393,57 @@ export default function Profile() {
   return (
     <Section maxWidth={960} variant="transparent" padding={0}>
       <VStack gap={6}>
-        <HStack gap={4} hAlign="between" vAlign="center" wrap="wrap">
-          <HStack gap={4} vAlign="center">
-            <Avatar
-              src={profile.avatar_url ?? undefined}
-              name={profile.full_name ?? profile.handle ?? 'Contributor'}
-              size="lg"
-            />
-            <VStack gap={1}>
-              <HStack gap={2} vAlign="center" wrap="wrap">
-                <Heading level={1}>{profile.full_name ?? 'No name'}</Heading>
-                {profile.status === 'active' ? (
-                  <VerifiedBadge />
-                ) : (
-                  <Badge variant="neutral" label="Pending verification" />
-                )}
-                <Badge variant="info" label={ROLE_LABELS[profile.global_role]} />
-              </HStack>
-              <HStack gap={2} vAlign="center" wrap="wrap">
-                <Text type="code" color="secondary">
-                  @{profile.handle ?? 'member'}
-                </Text>
-                <Text type="supporting" color="secondary" hasTabularNumbers>
-                  Member since {memberSince}
-                </Text>
-              </HStack>
-            </VStack>
-          </HStack>
+        <Card padding={6}>
+          <HStack gap={4} hAlign="between" vAlign="center" wrap="wrap">
+            <HStack gap={4} vAlign="center">
+              <Avatar
+                src={profile.avatar_url ?? undefined}
+                name={profile.full_name ?? profile.handle ?? 'Contributor'}
+                size="lg"
+              />
+              <VStack gap={1}>
+                <HStack gap={2} vAlign="center" wrap="wrap">
+                  <Heading level={1}>{profile.full_name ?? 'No name'}</Heading>
+                  {profile.status === 'active' ? (
+                    <VerifiedBadge />
+                  ) : (
+                    <Badge variant="neutral" label="Pending verification" />
+                  )}
+                  <Badge variant="info" label={ROLE_LABELS[profile.global_role]} />
+                </HStack>
+                <HStack gap={2} vAlign="center" wrap="wrap">
+                  <Text type="code" color="secondary">
+                    @{profile.handle ?? 'member'}
+                  </Text>
+                  <Text type="supporting" color="secondary" hasTabularNumbers>
+                    Member since {memberSince}
+                  </Text>
+                </HStack>
+              </VStack>
+            </HStack>
 
-          <HStack gap={2} wrap="wrap">
-            {!isEditing && (
-              <Button
-                label="Edit profile"
-                variant="primary"
-                onClick={() => {
-                  seedFromProfile()
-                  setError(null)
-                  setIsEditing(true)
-                }}
-              />
-            )}
-            {profile.handle && (
-              <Button
-                label="Copy profile link"
-                variant="secondary"
-                onClick={() => void copyShareLink()}
-              />
-            )}
+            <HStack gap={2} wrap="wrap">
+              {!isEditing && (
+                <Button
+                  label="Edit profile"
+                  variant="primary"
+                  onClick={() => {
+                    seedFromProfile()
+                    setError(null)
+                    setIsEditing(true)
+                  }}
+                />
+              )}
+              {profile.handle && (
+                <Button
+                  label="Copy profile link"
+                  variant="secondary"
+                  onClick={() => void copyShareLink()}
+                />
+              )}
+            </HStack>
           </HStack>
-        </HStack>
+        </Card>
 
         {error && (
           <Banner
@@ -709,40 +714,152 @@ export default function Profile() {
             </VStack>
           </form>
         ) : (
-          <VStack gap={6}>
-            <Section padding={5}>
-              <VStack gap={4}>
-                <VStack gap={1}>
-                  <Heading level={2}>About</Heading>
-                  <Text color={profile.bio ? 'primary' : 'secondary'}>
-                    {profile.bio ?? 'No bio added yet.'}
-                  </Text>
-                </VStack>
-
-                <Divider />
-
-                <Grid columns={{ minWidth: 220, max: 2 }} gap={4}>
-                  <VStack gap={1}>
-                    <Text type="label" color="secondary">
-                      Academic
-                    </Text>
-                    <Text>{profile.university ?? '—'}</Text>
-                    <Text type="supporting" color="secondary">
-                      {[
-                        profile.course,
-                        profile.year ? `Year ${profile.year}` : null,
-                        profile.grad_year ? `Class of ${profile.grad_year}` : null,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ') || '—'}
+          <Stack className="grid grid-cols-1 lg:grid-cols-[1.6fr_1fr] gap-5 items-start">
+            <VStack gap={5}>
+              <Card padding={5}>
+                <VStack gap={4}>
+                  <VStack gap={1.5}>
+                    <Heading level={2}>About</Heading>
+                    <Text color={profile.bio ? 'primary' : 'secondary'}>
+                      {profile.bio ?? 'No bio added yet.'}
                     </Text>
                   </VStack>
 
-                  <VStack gap={1}>
-                    <Text type="label" color="secondary">
-                      Contact & links
-                    </Text>
-                    <Text>{session?.user.email ?? 'No email'}</Text>
+                  {profile.achievements && (
+                    <>
+                      <Divider />
+                      <VStack gap={1}>
+                        <Text type="label" color="secondary">
+                          Achievements
+                        </Text>
+                        <Text>{profile.achievements}</Text>
+                      </VStack>
+                    </>
+                  )}
+                </VStack>
+              </Card>
+
+              <Card padding={5}>
+                <VStack gap={3}>
+                  <Heading level={2}>Skills</Heading>
+                  {mySkills.length > 0 ? (
+                    <HStack gap={2} wrap="wrap">
+                      {mySkills.map((skill) => (
+                        <Token key={skill.id} label={skill.name} />
+                      ))}
+                    </HStack>
+                  ) : (
+                    <EmptyState
+                      isCompact
+                      title="No skills added"
+                      description="Add your core technologies so project leads can discover you."
+                      actions={
+                        <Button
+                          label="Add skills"
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => {
+                            seedFromProfile()
+                            setError(null)
+                            setIsEditing(true)
+                          }}
+                        />
+                      }
+                    />
+                  )}
+                </VStack>
+              </Card>
+
+              <Card padding={5}>
+                <VStack gap={3}>
+                  <Heading level={2}>Received reviews</Heading>
+                  {reviews.length > 0 ? (
+                    <List hasDividers edge="flush">
+                      {reviews.map((review) => (
+                        <ListItem
+                          key={review.id}
+                          label={review.rating !== null ? `Rating: ${review.rating}/5` : 'Review'}
+                          description={
+                            <Text type="supporting" color="secondary">
+                              {review.comment ?? 'No comment provided.'}
+                            </Text>
+                          }
+                          endContent={
+                            <Text type="supporting" color="secondary" hasTabularNumbers>
+                              {new Date(review.created_at).toLocaleDateString()}
+                            </Text>
+                          }
+                        />
+                      ))}
+                    </List>
+                  ) : (
+                    <EmptyState
+                      isCompact
+                      title="No reviews yet"
+                      description="Completed project reviews from Leads and EPMs appear here."
+                    />
+                  )}
+                </VStack>
+              </Card>
+            </VStack>
+
+            <VStack gap={5}>
+              <Card padding={5}>
+                <VStack gap={3}>
+                  <Heading level={2}>Academic</Heading>
+                  <VStack gap={2}>
+                    <VStack gap={0.5}>
+                      <Text type="label" color="secondary">
+                        University
+                      </Text>
+                      <Text color={profile.university ? 'primary' : 'secondary'}>
+                        {profile.university ?? '—'}
+                      </Text>
+                    </VStack>
+                    <VStack gap={0.5}>
+                      <Text type="label" color="secondary">
+                        Course
+                      </Text>
+                      <Text color={profile.course ? 'primary' : 'secondary'}>
+                        {profile.course ?? '—'}
+                      </Text>
+                    </VStack>
+                    <HStack gap={4} wrap="wrap">
+                      <VStack gap={0.5}>
+                        <Text type="label" color="secondary">
+                          Year
+                        </Text>
+                        <Text color={profile.year ? 'primary' : 'secondary'} hasTabularNumbers>
+                          {profile.year ? `Year ${profile.year}` : '—'}
+                        </Text>
+                      </VStack>
+                      <VStack gap={0.5}>
+                        <Text type="label" color="secondary">
+                          Graduation year
+                        </Text>
+                        <Text
+                          color={profile.grad_year ? 'primary' : 'secondary'}
+                          hasTabularNumbers
+                        >
+                          {profile.grad_year ? String(profile.grad_year) : '—'}
+                        </Text>
+                      </VStack>
+                    </HStack>
+                  </VStack>
+                </VStack>
+              </Card>
+
+              <Card padding={5}>
+                <VStack gap={3}>
+                  <Heading level={2}>Contact & links</Heading>
+                  <VStack gap={2}>
+                    <VStack gap={0.5}>
+                      <Text type="label" color="secondary">
+                        Email
+                      </Text>
+                      <Text>{session?.user.email ?? 'No email'}</Text>
+                    </VStack>
+                    <Divider />
                     <HStack gap={3} wrap="wrap">
                       {profile.linkedin_url && (
                         <Link href={profile.linkedin_url} isExternalLink>
@@ -761,67 +878,23 @@ export default function Profile() {
                       )}
                     </HStack>
                   </VStack>
-                </Grid>
-
-                {profile.achievements && (
-                  <>
-                    <Divider />
-                    <VStack gap={1}>
-                      <Text type="label" color="secondary">
-                        Achievements
-                      </Text>
-                      <Text>{profile.achievements}</Text>
-                    </VStack>
-                  </>
-                )}
-
-                <Divider />
-
-                <VStack gap={2}>
-                  <Text type="label" color="secondary">
-                    Skills
-                  </Text>
-                  <HStack gap={2} wrap="wrap">
-                    {mySkills.length > 0 ? (
-                      mySkills.map((skill) => <Token key={skill.id} label={skill.name} />)
-                    ) : (
-                      <Text type="supporting" color="secondary">
-                        No skills listed yet.
-                      </Text>
-                    )}
-                  </HStack>
                 </VStack>
-              </VStack>
-            </Section>
+              </Card>
 
-            <Section padding={5}>
-              <VStack gap={3}>
-                <Heading level={2}>Received reviews</Heading>
-                {reviews.length > 0 ? (
-                  <List hasDividers edge="flush">
-                    {reviews.map((review) => (
-                      <ListItem
-                        key={review.id}
-                        label={review.rating !== null ? `Rating: ${review.rating}/5` : 'Review'}
-                        description={
-                          <Text type="supporting" color="secondary">
-                            {review.comment ?? 'No comment provided.'}
-                          </Text>
-                        }
-                        endContent={
-                          <Text type="supporting" color="secondary" hasTabularNumbers>
-                            {new Date(review.created_at).toLocaleDateString()}
-                          </Text>
-                        }
-                      />
-                    ))}
-                  </List>
-                ) : (
-                  <Text color="secondary">No reviews yet.</Text>
-                )}
-              </VStack>
-            </Section>
-          </VStack>
+              <Card padding={5}>
+                <VStack gap={3}>
+                  <Heading level={2}>Directory visibility</Heading>
+                  <Switch
+                    label="Show my profile in the contributor directory"
+                    description="Toggling this updates your directory consent record."
+                    value={directoryVisible}
+                    isLoading={directoryBusy}
+                    onChange={(nextVal) => void handleDirectoryToggle(nextVal)}
+                  />
+                </VStack>
+              </Card>
+            </VStack>
+          </Stack>
         )}
       </VStack>
     </Section>

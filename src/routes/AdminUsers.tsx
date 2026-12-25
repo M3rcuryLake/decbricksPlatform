@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Badge } from '@astryxdesign/core/Badge'
 import { Banner } from '@astryxdesign/core/Banner'
 import { Button } from '@astryxdesign/core/Button'
+import { Card } from '@astryxdesign/core/Card'
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog'
 import { EmptyState } from '@astryxdesign/core/EmptyState'
 import { Heading } from '@astryxdesign/core/Heading'
@@ -14,6 +15,7 @@ import { Text } from '@astryxdesign/core/Text'
 import { TextInput } from '@astryxdesign/core/TextInput'
 import { useToast } from '@astryxdesign/core/Toast'
 import { UsersIcon } from '../components/EmptyIcons.tsx'
+import { FileTextIcon } from '../components/NavIcons.tsx'
 import { TableSkeleton } from '../components/Skeletons.tsx'
 import { validStatusTransitions } from '../lib/adminTransitions.ts'
 import { useAuth, type GlobalRole } from '../lib/authContext.ts'
@@ -67,6 +69,15 @@ const ROLE_OPTIONS: Array<{ value: GlobalRole; label: string }> = [
   { value: 'admin', label: 'Admin' },
 ]
 
+type StatusFilter = 'all' | 'applied' | 'active' | 'suspended'
+
+const STATUS_FILTERS: Array<{ key: StatusFilter; label: string }> = [
+  { key: 'all', label: 'All' },
+  { key: 'applied', label: 'Pending' },
+  { key: 'active', label: 'Active' },
+  { key: 'suspended', label: 'Suspended' },
+]
+
 export default function AdminUsers() {
   const { profile } = useAuth()
   const showToast = useToast()
@@ -74,6 +85,8 @@ export default function AdminUsers() {
   const [users, setUsers] = useState<ProfileRow[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
+  const [searchQuery, setSearchQuery] = useState('')
   const [confirmTarget, setConfirmTarget] = useState<ConfirmStatusTarget | null>(null)
   const [reason, setReason] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -223,6 +236,36 @@ export default function AdminUsers() {
     await applyStatusChange(user, newStatus, trimmed)
   }
 
+  const statusCounts = useMemo(() => {
+    const counts: Record<StatusFilter, number> = {
+      all: users.length,
+      applied: 0,
+      active: 0,
+      suspended: 0,
+    }
+    for (const user of users) {
+      if (user.status === 'applied') counts.applied += 1
+      else if (user.status === 'active') counts.active += 1
+      else if (user.status === 'suspended') counts.suspended += 1
+    }
+    return counts
+  }, [users])
+
+  const filteredUsers = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    return users.filter((user) => {
+      if (statusFilter !== 'all' && user.status !== statusFilter) return false
+      if (!q) return true
+      const haystack = [user.full_name, user.handle, user.university, user.course]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+      return haystack.includes(q)
+    })
+  }, [users, statusFilter, searchQuery])
+
+  const hasActiveFilters = statusFilter !== 'all' || searchQuery.trim().length > 0
+
   const columns = [
     {
       key: 'handle',
@@ -239,14 +282,24 @@ export default function AdminUsers() {
     {
       key: 'university',
       header: 'Academic',
-      renderCell: (user: ProfileRow) => (
-        <VStack gap={0.5}>
-          <Text>{user.university ?? '—'}</Text>
-          <Text type="supporting" color="secondary">
-            {[user.course, user.year ? `Year ${user.year}` : null].filter(Boolean).join(' · ') || '—'}
-          </Text>
-        </VStack>
-      ),
+      renderCell: (user: ProfileRow) => {
+        const courseLine = [user.course, user.year ? `Year ${user.year}` : null]
+          .filter(Boolean)
+          .join(' · ')
+        if (!user.university && !courseLine) {
+          return <Text color="secondary">—</Text>
+        }
+        return (
+          <VStack gap={0.5}>
+            {user.university && <Text>{user.university}</Text>}
+            {courseLine && (
+              <Text type="supporting" color="secondary">
+                {courseLine}
+              </Text>
+            )}
+          </VStack>
+        )
+      },
     },
     {
       key: 'status',
@@ -304,9 +357,10 @@ export default function AdminUsers() {
       align: 'end' as const,
       renderCell: (user: ProfileRow) => (
         <Button
-          label="View resume"
+          label="Resume"
           size="sm"
-          variant="ghost"
+          variant="secondary"
+          icon={<FileTextIcon />}
           isLoading={resumeLoadingId === user.id}
           onClick={() => void handleViewResume(user)}
         />
@@ -320,8 +374,25 @@ export default function AdminUsers() {
   const emptyState = (
     <EmptyState
       icon={<UsersIcon />}
-      title="No users found"
-      description="Contributor accounts will appear here after sign-up."
+      title={hasActiveFilters ? 'No matching users' : 'No users found'}
+      description={
+        hasActiveFilters
+          ? 'Try adjusting the status filter or search query.'
+          : 'Contributor accounts will appear here after sign-up.'
+      }
+      actions={
+        hasActiveFilters ? (
+          <Button
+            label="Clear filters"
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              setStatusFilter('all')
+              setSearchQuery('')
+            }}
+          />
+        ) : undefined
+      }
       isCompact
     />
   )
@@ -335,6 +406,34 @@ export default function AdminUsers() {
             Review contributor applications, manage account status, and assign global roles.
           </Text>
         </VStack>
+
+        <Card padding={4}>
+          <HStack gap={3} hAlign="between" vAlign="center" wrap="wrap">
+            <HStack gap={1.5} wrap="wrap">
+              {STATUS_FILTERS.map(({ key, label }) => (
+                <Button
+                  key={key}
+                  label={`${label} (${statusCounts[key]})`}
+                  size="sm"
+                  variant={statusFilter === key ? 'primary' : 'secondary'}
+                  onClick={() => setStatusFilter(key)}
+                />
+              ))}
+            </HStack>
+            <TextInput
+              label="Search users"
+              isLabelHidden
+              type="search"
+              size="sm"
+              width={280}
+              placeholder="Search name, handle, or university"
+              value={searchQuery}
+              onChange={setSearchQuery}
+              hasClear
+              startIcon="search"
+            />
+          </HStack>
+        </Card>
 
         {error && (
           <Banner
@@ -350,22 +449,26 @@ export default function AdminUsers() {
         ) : (
           <>
             <Stack className="hidden md:flex" width="100%">
-              <Table
-                data={users}
-                columns={columns}
-                idKey="id"
-                hasHover
-                emptyState={emptyState}
-              />
+              <Card padding={0} width="100%" className="overflow-hidden">
+                <Table
+                  data={filteredUsers}
+                  columns={columns}
+                  idKey="id"
+                  hasHover
+                  emptyState={emptyState}
+                />
+              </Card>
             </Stack>
 
             <Stack className="flex md:hidden" width="100%">
-              {users.length === 0 ? (
-                <Section padding={5}>{emptyState}</Section>
+              {filteredUsers.length === 0 ? (
+                <Card padding={5} width="100%">
+                  {emptyState}
+                </Card>
               ) : (
-                <Section padding={3}>
+                <Card padding={3} width="100%">
                   <List hasDividers edge="flush">
-                    {users.map((user) => {
+                    {filteredUsers.map((user) => {
                       const transitions = validStatusTransitions(user.status)
                       const isSelf = user.id === profile?.id
                       const statusOptions = [
@@ -439,9 +542,10 @@ export default function AdminUsers() {
                               />
                               <HStack hAlign="start">
                                 <Button
-                                  label="View resume"
+                                  label="Resume"
                                   size="sm"
-                                  variant="ghost"
+                                  variant="secondary"
+                                  icon={<FileTextIcon />}
                                   isLoading={resumeLoadingId === user.id}
                                   onClick={() => void handleViewResume(user)}
                                 />
@@ -452,7 +556,7 @@ export default function AdminUsers() {
                       )
                     })}
                   </List>
-                </Section>
+                </Card>
               )}
             </Stack>
           </>

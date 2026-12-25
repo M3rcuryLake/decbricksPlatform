@@ -10,7 +10,7 @@ import { Heading } from '@astryxdesign/core/Heading'
 import { Link } from '@astryxdesign/core/Link'
 import { Section } from '@astryxdesign/core/Section'
 import { Selector } from '@astryxdesign/core/Selector'
-import { HStack, VStack } from '@astryxdesign/core/Stack'
+import { HStack, Stack, VStack } from '@astryxdesign/core/Stack'
 import { Switch } from '@astryxdesign/core/Switch'
 import { Text } from '@astryxdesign/core/Text'
 import { TextInput } from '@astryxdesign/core/TextInput'
@@ -164,42 +164,47 @@ export default function Projects() {
               Explore active Decbricks builds, tech stacks, teams, and open contributor slots.
             </Text>
           </VStack>
-          <Button
-            label="Clear filters"
-            variant="secondary"
-            size="sm"
-            isDisabled={!hasActiveFilters}
-            onClick={clearFilters}
-          />
+          <HStack gap={3} vAlign="center" wrap="wrap">
+            {!loading && !error && (
+              <Text type="supporting" color="secondary" hasTabularNumbers>
+                {filteredProjects.length} of {projects.length} shown
+              </Text>
+            )}
+            <Button
+              label="Clear filters"
+              variant="secondary"
+              size="sm"
+              isDisabled={!hasActiveFilters}
+              onClick={clearFilters}
+            />
+          </HStack>
         </HStack>
 
-        <Section padding={4}>
-          <VStack gap={4}>
-            <Grid columns={{ minWidth: 220, max: 3 }} gap={4}>
-              <Selector
-                label="Status"
-                value={statusFilter}
-                options={STATUS_OPTIONS}
-                onChange={(val) => setStatusFilter(val ?? 'all')}
+        <Card padding={4}>
+          <Grid columns={{ minWidth: 220, max: 3 }} gap={4}>
+            <Selector
+              label="Status"
+              value={statusFilter}
+              options={STATUS_OPTIONS}
+              onChange={(val) => setStatusFilter(val ?? 'all')}
+            />
+            <TextInput
+              label="Tech stack"
+              type="search"
+              placeholder="e.g. React, Postgres, Python"
+              value={techFilter}
+              hasClear
+              onChange={setTechFilter}
+            />
+            <VStack vAlign="end" paddingBlockEnd={2}>
+              <Switch
+                label="Open for applications only"
+                value={openOnly}
+                onChange={setOpenOnly}
               />
-              <TextInput
-                label="Tech stack"
-                type="search"
-                placeholder="e.g. React, Postgres, Python"
-                value={techFilter}
-                hasClear
-                onChange={setTechFilter}
-              />
-              <VStack vAlign="end">
-                <Switch
-                  label="Open for applications only"
-                  value={openOnly}
-                  onChange={setOpenOnly}
-                />
-              </VStack>
-            </Grid>
-          </VStack>
-        </Section>
+            </VStack>
+          </Grid>
+        </Card>
 
         {error && (
           <Banner status="error" title="Could not load projects" description={error} />
@@ -240,7 +245,7 @@ export default function Projects() {
               const techStack = p.tech_stack ?? []
 
               return (
-                <Card key={p.id} padding={5} className="mb-4 break-inside-avoid">
+                <Card key={p.id} padding={5} className="mb-4 break-inside-avoid card-interactive">
                   <VStack gap={3}>
                     <HStack gap={2} hAlign="between" vAlign="start" wrap="wrap">
                       <Link href={`/projects/${p.slug}`} weight="semibold" color="primary">
@@ -250,81 +255,83 @@ export default function Projects() {
                     </HStack>
 
                     {p.summary && (
-                      <Text color="secondary" maxLines={4}>
+                      <Text color="secondary" maxLines={3}>
                         {p.summary}
                       </Text>
                     )}
 
                     {techStack.length > 0 && (
-                      <HStack gap={1.5} wrap="wrap">
-                        {techStack.map((tech) => (
+                      <HStack gap={1.5} vAlign="center" wrap="wrap">
+                        {techStack.slice(0, 4).map((tech) => (
                           <Token key={tech} label={tech} size="sm" />
                         ))}
+                        {techStack.length > 4 && (
+                          <Badge variant="neutral" label={`+${techStack.length - 4}`} />
+                        )}
                       </HStack>
                     )}
 
+                    <HStack gap={2} hAlign="between" vAlign="center">
+                      <HStack className="slot-meter" aria-hidden>
+                        {Array.from({ length: Math.max(0, p.member_slots) }, (_, idx) => (
+                          <Stack
+                            key={idx}
+                            className={idx < memberCount ? 'slot-tick slot-tick-filled' : 'slot-tick'}
+                          />
+                        ))}
+                      </HStack>
+                      <Text type="code" color="secondary" hasTabularNumbers>
+                        {openSlots}/{p.member_slots} open
+                      </Text>
+                    </HStack>
+
                     <Divider />
 
-                    <VStack gap={2}>
-                      <HStack gap={2} hAlign="between" vAlign="center" wrap="wrap">
-                        <Text type="label" color="secondary">
-                          Slots
-                        </Text>
-                        <Text type="code" color="primary" hasTabularNumbers>
-                          {openSlots} / {p.member_slots} slots open
-                        </Text>
-                      </HStack>
-
-                      <HStack gap={2} hAlign="between" vAlign="center" wrap="wrap">
-                        <Text type="label" color="secondary">
-                          EPM
-                        </Text>
-                        {epm ? (
-                          epm.handle ? (
-                            <Link href={`/u/${epm.handle}`} type="supporting">
-                              {epm.full_name ? `${epm.full_name} (@${epm.handle})` : `@${epm.handle}`}
-                            </Link>
-                          ) : (
-                            <Text type="supporting" color="primary">
-                              {epm.full_name ?? 'Assigned'}
+                    <HStack gap={2} hAlign="between" vAlign="center" wrap="wrap">
+                      {epm || allocatedMembers.length > 0 ? (
+                        <HStack gap={2} vAlign="center" wrap="wrap">
+                          {epm &&
+                            (epm.handle ? (
+                              <Link href={`/u/${epm.handle}`} type="supporting">
+                                EPM @{epm.handle}
+                              </Link>
+                            ) : (
+                              <Text type="supporting" color="secondary">
+                                EPM {epm.full_name ?? 'Assigned'}
+                              </Text>
+                            ))}
+                          {allocatedMembers.slice(0, 3).map((member) =>
+                            member.handle ? (
+                              <Link
+                                key={member.user_id}
+                                href={`/u/${member.handle}`}
+                                type="supporting"
+                              >
+                                @{member.handle}
+                              </Link>
+                            ) : (
+                              <Text key={member.user_id} type="supporting" color="secondary">
+                                {member.full_name ?? 'Member'}
+                              </Text>
+                            ),
+                          )}
+                          {allocatedMembers.length > 3 && (
+                            <Text type="supporting" color="secondary" hasTabularNumbers>
+                              +{allocatedMembers.length - 3}
                             </Text>
-                          )
-                        ) : (
-                          <Text type="supporting" color="disabled">
-                            Unassigned
-                          </Text>
-                        )}
-                      </HStack>
-
-                      <VStack gap={1}>
-                        <Text type="label" color="secondary">
-                          Team members
+                          )}
+                        </HStack>
+                      ) : (
+                        <Text type="supporting" color="disabled">
+                          {p.status === 'open'
+                            ? 'Open for team applications'
+                            : 'Team pending assignment'}
                         </Text>
-                        {allocatedMembers.length > 0 ? (
-                          <HStack gap={2} wrap="wrap">
-                            {allocatedMembers.map((member) =>
-                              member.handle ? (
-                                <Link
-                                  key={member.user_id}
-                                  href={`/u/${member.handle}`}
-                                  type="supporting"
-                                >
-                                  @{member.handle}
-                                </Link>
-                              ) : (
-                                <Text key={member.user_id} type="supporting" color="secondary">
-                                  {member.full_name ?? 'Member'}
-                                </Text>
-                              ),
-                            )}
-                          </HStack>
-                        ) : (
-                          <Text type="supporting" color="disabled">
-                            No members allocated yet
-                          </Text>
-                        )}
-                      </VStack>
-                    </VStack>
+                      )}
+                      <Link href={`/projects/${p.slug}`} type="supporting">
+                        Details →
+                      </Link>
+                    </HStack>
                   </VStack>
                 </Card>
               )

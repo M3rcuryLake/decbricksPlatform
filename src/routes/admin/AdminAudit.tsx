@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Badge } from '@astryxdesign/core/Badge'
 import { Banner } from '@astryxdesign/core/Banner'
 import { Button } from '@astryxdesign/core/Button'
+import { Card } from '@astryxdesign/core/Card'
 import { EmptyState } from '@astryxdesign/core/EmptyState'
 import { Heading } from '@astryxdesign/core/Heading'
 import { List, ListItem } from '@astryxdesign/core/List'
@@ -209,35 +210,45 @@ export default function AdminAudit() {
   return (
     <Section maxWidth={1280} variant="transparent" padding={0}>
       <VStack gap={6}>
-        <HStack hAlign="between" vAlign="end" gap={4} wrap="wrap">
-          <VStack gap={1}>
-            <Heading level={1}>Audit log</Heading>
-            <Text color="secondary">
-              Latest 100 security and governance events recorded across accounts, roles, briefs, and
-              resumes.
-            </Text>
-          </VStack>
+        <VStack gap={1}>
+          <Heading level={1}>Audit log</Heading>
+          <Text color="secondary">
+            Latest 100 security and governance events recorded across accounts, roles, briefs, and
+            resumes.
+          </Text>
+        </VStack>
 
-          <HStack gap={2} vAlign="end" wrap="wrap">
-            <Selector
-              label="Action"
-              width={240}
-              value={actionFilter}
-              options={ACTION_OPTIONS}
-              onChange={(val) => {
-                const next = val ?? 'all'
-                setLoading(true)
-                setActionFilter(next)
-              }}
-            />
-            <Button
-              label="Refresh"
-              variant="secondary"
-              isLoading={loading}
-              onClick={() => void refreshAuditLog(actionFilter)}
-            />
+        <Card padding={4}>
+          <HStack gap={3} hAlign="between" vAlign="center" wrap="wrap">
+            <HStack gap={2} vAlign="center" wrap="wrap">
+              <Selector
+                label="Action"
+                isLabelHidden
+                size="sm"
+                width={240}
+                value={actionFilter}
+                options={ACTION_OPTIONS}
+                onChange={(val) => {
+                  const next = val ?? 'all'
+                  setLoading(true)
+                  setActionFilter(next)
+                }}
+              />
+              <Button
+                label="Refresh"
+                size="sm"
+                variant="secondary"
+                isLoading={loading}
+                onClick={() => void refreshAuditLog(actionFilter)}
+              />
+            </HStack>
+            <Text type="supporting" color="secondary" hasTabularNumbers className="tabular-nums">
+              {loading && rows.length === 0
+                ? 'Loading events…'
+                : `${rows.length} ${rows.length === 1 ? 'event' : 'events'}`}
+            </Text>
           </HStack>
-        </HStack>
+        </Card>
 
         {error && (
           <Banner status="error" title={error} isDismissable onDismiss={() => setError(null)} />
@@ -248,20 +259,24 @@ export default function AdminAudit() {
         ) : (
           <>
             <Stack className="hidden md:flex" width="100%">
-              <Table
-                data={rows}
-                columns={columns}
-                idKey="id"
-                hasHover
-                emptyState={emptyState}
-              />
+              <Card padding={0} width="100%" className="overflow-hidden">
+                <Table
+                  data={rows}
+                  columns={columns}
+                  idKey="id"
+                  hasHover
+                  emptyState={emptyState}
+                />
+              </Card>
             </Stack>
 
             <Stack className="flex md:hidden" width="100%">
               {rows.length === 0 ? (
-                <Section padding={5}>{emptyState}</Section>
+                <Card padding={5} width="100%">
+                  {emptyState}
+                </Card>
               ) : (
-                <Section padding={3}>
+                <Card padding={3} width="100%">
                   <List hasDividers edge="flush">
                     {rows.map((row) => {
                       const targetSummary =
@@ -302,7 +317,7 @@ export default function AdminAudit() {
                       )
                     })}
                   </List>
-                </Section>
+                </Card>
               )}
             </Stack>
           </>

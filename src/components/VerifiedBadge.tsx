@@ -1,5 +1,5 @@
 import { Badge } from '@astryxdesign/core/Badge'
 
 export function VerifiedBadge() {
-  return <Badge variant="success" label="Verified" />
+  return <Badge variant="success" label="✓ Verified" />
 }

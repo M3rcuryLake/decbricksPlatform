@@ -48,7 +48,7 @@ type DirectoryRow = {
 }
 
 const PAGE_SIZE = 24
-const INITIAL_SKILL_CHIPS = 24
+const INITIAL_SKILL_CHIPS = 8
 
 const ROLE_LABELS: Record<GlobalRole, string> = {
   contributor: 'Contributor',
@@ -260,7 +260,7 @@ export default function Contributors() {
           />
         )}
 
-        <Section padding={4}>
+        <Card padding={4}>
           <VStack gap={4}>
             <Grid columns={{ minWidth: 220, max: 3 }} gap={4}>
               <TextInput
@@ -294,7 +294,7 @@ export default function Contributors() {
                   </Text>
                   {availableSkills.length > INITIAL_SKILL_CHIPS && (
                     <Button
-                      label={showAllSkills ? 'Show fewer skills' : `Show all (${availableSkills.length})`}
+                      label={showAllSkills ? 'Show fewer' : `All skills (${availableSkills.length})`}
                       variant="ghost"
                       size="sm"
                       onClick={() => setShowAllSkills((prev) => !prev)}
@@ -334,7 +334,7 @@ export default function Contributors() {
               </VStack>
             )}
           </VStack>
-        </Section>
+        </Card>
 
         {error && (
           <Banner
@@ -377,7 +377,7 @@ export default function Contributors() {
                 const visibleSkills = row.skills ?? []
 
                 return (
-                  <Card key={row.id} padding={5}>
+                  <Card key={row.id} padding={5} className="card-interactive">
                     <VStack gap={3} height="fill" vAlign="between">
                       <VStack gap={3}>
                         <HStack gap={3} vAlign="center">
@@ -387,7 +387,7 @@ export default function Contributors() {
                             size="md"
                           />
                           <VStack gap={0.5}>
-                            <HStack gap={2} vAlign="center" wrap="wrap">
+                            <HStack gap={1.5} vAlign="center" wrap="wrap">
                               <Link
                                 href={`/u/${row.handle}`}
                                 weight="semibold"
@@ -405,7 +405,7 @@ export default function Contributors() {
                         </HStack>
 
                         {academicLine && (
-                          <Text type="supporting" color="secondary">
+                          <Text type="supporting" color="secondary" maxLines={1}>
                             {academicLine}
                           </Text>
                         )}
@@ -417,14 +417,12 @@ export default function Contributors() {
                         )}
 
                         {visibleSkills.length > 0 && (
-                          <HStack gap={1.5} wrap="wrap">
-                            {visibleSkills.slice(0, 6).map((skill) => (
+                          <HStack gap={1.5} vAlign="center" wrap="wrap">
+                            {visibleSkills.slice(0, 4).map((skill) => (
                               <Token key={skill} label={skill} size="sm" />
                             ))}
-                            {visibleSkills.length > 6 && (
-                              <Text type="supporting" color="secondary" hasTabularNumbers>
-                                +{visibleSkills.length - 6}
-                              </Text>
+                            {visibleSkills.length > 4 && (
+                              <Badge variant="neutral" label={`+${visibleSkills.length - 4}`} />
                             )}
                           </HStack>
                         )}
@@ -433,7 +431,7 @@ export default function Contributors() {
                       <VStack gap={2}>
                         <Divider />
                         <Link href={`/u/${row.handle}`} type="supporting">
-                          View profile
+                          View profile →
                         </Link>
                       </VStack>
                     </VStack>

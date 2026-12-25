@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Badge } from '@astryxdesign/core/Badge'
 import { Banner } from '@astryxdesign/core/Banner'
 import { Button } from '@astryxdesign/core/Button'
+import { Card } from '@astryxdesign/core/Card'
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog'
 import { EmptyState } from '@astryxdesign/core/EmptyState'
 import { Heading } from '@astryxdesign/core/Heading'
@@ -107,6 +108,16 @@ function formatContributorLabel(c: { full_name: string | null; handle: string | 
   return fallbackId ? fallbackId.slice(0, 8) : 'Unknown'
 }
 
+type ProjectStatusFilter = 'all' | 'draft' | 'open' | 'in_progress' | 'completed'
+
+const STATUS_FILTERS: Array<{ key: ProjectStatusFilter; label: string }> = [
+  { key: 'all', label: 'All' },
+  { key: 'draft', label: 'Draft' },
+  { key: 'open', label: 'Open' },
+  { key: 'in_progress', label: 'In progress' },
+  { key: 'completed', label: 'Completed' },
+]
+
 export default function AdminProjects() {
   const { profile } = useAuth()
   const showToast = useToast()
@@ -116,6 +127,8 @@ export default function AdminProjects() {
   const [contributors, setContributors] = useState<ContributorOption[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [statusFilter, setStatusFilter] = useState<ProjectStatusFilter>('all')
+  const [searchQuery, setSearchQuery] = useState('')
 
   // New project dialog state
   const [createOpen, setCreateOpen] = useState(false)
@@ -619,6 +632,43 @@ export default function AdminProjects() {
     },
   ]
 
+  const statusCounts = useMemo(() => {
+    const counts: Record<ProjectStatusFilter, number> = {
+      all: projects.length,
+      draft: 0,
+      open: 0,
+      in_progress: 0,
+      completed: 0,
+    }
+    for (const project of projects) {
+      if (project.status === 'draft') counts.draft += 1
+      else if (project.status === 'open') counts.open += 1
+      else if (project.status === 'in_progress') counts.in_progress += 1
+      else if (project.status === 'completed') counts.completed += 1
+    }
+    return counts
+  }, [projects])
+
+  const filteredProjects = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    return projects.filter((project) => {
+      if (statusFilter !== 'all' && project.status !== statusFilter) return false
+      if (!q) return true
+      const haystack = [
+        project.title,
+        project.slug,
+        project.summary,
+        ...(project.tech_stack ?? []),
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+      return haystack.includes(q)
+    })
+  }, [projects, statusFilter, searchQuery])
+
+  const hasActiveFilters = statusFilter !== 'all' || searchQuery.trim().length > 0
+
   const editMemberCount = editProject
     ? (teamByProject[editProject.id] ?? []).filter((m) => m.role === 'member').length
     : 0
@@ -626,9 +676,27 @@ export default function AdminProjects() {
   const emptyState = (
     <EmptyState
       icon={<FolderIcon />}
-      title="No projects yet"
-      description="Create a project to start assigning a Lead, EPM, and contributors."
-      actions={<Button label="New project" variant="primary" onClick={openCreateDialog} />}
+      title={hasActiveFilters ? 'No matching projects' : 'No projects yet'}
+      description={
+        hasActiveFilters
+          ? 'Try adjusting the status filter or search query.'
+          : 'Create a project to start assigning a Lead, EPM, and contributors.'
+      }
+      actions={
+        hasActiveFilters ? (
+          <Button
+            label="Clear filters"
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              setStatusFilter('all')
+              setSearchQuery('')
+            }}
+          />
+        ) : (
+          <Button label="New project" variant="primary" onClick={openCreateDialog} />
+        )
+      }
       isCompact
     />
   )
@@ -647,6 +715,34 @@ export default function AdminProjects() {
           <Button label="New project" variant="primary" onClick={openCreateDialog} />
         </HStack>
 
+        <Card padding={4}>
+          <HStack gap={3} hAlign="between" vAlign="center" wrap="wrap">
+            <HStack gap={1.5} wrap="wrap">
+              {STATUS_FILTERS.map(({ key, label }) => (
+                <Button
+                  key={key}
+                  label={`${label} (${statusCounts[key]})`}
+                  size="sm"
+                  variant={statusFilter === key ? 'primary' : 'secondary'}
+                  onClick={() => setStatusFilter(key)}
+                />
+              ))}
+            </HStack>
+            <TextInput
+              label="Search projects"
+              isLabelHidden
+              type="search"
+              size="sm"
+              width={280}
+              placeholder="Search title, slug, or tech stack"
+              value={searchQuery}
+              onChange={setSearchQuery}
+              hasClear
+              startIcon="search"
+            />
+          </HStack>
+        </Card>
+
         {error && (
           <Banner status="error" title={error} isDismissable onDismiss={() => setError(null)} />
         )}
@@ -656,22 +752,26 @@ export default function AdminProjects() {
         ) : (
           <>
             <Stack className="hidden md:flex" width="100%">
-              <Table
-                data={projects}
-                columns={columns}
-                idKey="id"
-                hasHover
-                emptyState={emptyState}
-              />
+              <Card padding={0} width="100%" className="overflow-hidden">
+                <Table
+                  data={filteredProjects}
+                  columns={columns}
+                  idKey="id"
+                  hasHover
+                  emptyState={emptyState}
+                />
+              </Card>
             </Stack>
 
             <Stack className="flex md:hidden" width="100%">
-              {projects.length === 0 ? (
-                <Section padding={5}>{emptyState}</Section>
+              {filteredProjects.length === 0 ? (
+                <Card padding={5} width="100%">
+                  {emptyState}
+                </Card>
               ) : (
-                <Section padding={3}>
+                <Card padding={3} width="100%">
                   <List hasDividers edge="flush">
-                    {projects.map((project) => {
+                    {filteredProjects.map((project) => {
                       const team = teamByProject[project.id] ?? []
                       const memberCount = team.filter((m) => m.role === 'member').length
 
@@ -719,7 +819,7 @@ export default function AdminProjects() {
                       )
                     })}
                   </List>
-                </Section>
+                </Card>
               )}
             </Stack>
           </>

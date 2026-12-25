@@ -37,11 +37,17 @@ export default function Reset() {
 
   async function requestReset(event: FormEvent<HTMLElement>) {
     event.preventDefault()
+    const trimmedEmail = email.trim()
+    if (!trimmedEmail) {
+      setError('Enter your email address.')
+      return
+    }
+
     setBusy(true)
     setError(null)
     setMessage(null)
 
-    const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+    const { error: resetError } = await supabase.auth.resetPasswordForEmail(trimmedEmail, {
       redirectTo: `${window.location.origin}/reset`,
       captchaToken: captchaToken ?? undefined,
     })
@@ -80,89 +86,95 @@ export default function Reset() {
   }
 
   return (
-    <PageTransition>
-      <Stack as="main" minHeight="100dvh" hAlign="center" vAlign="center" padding={4} gap={6}>
-        <Stack width="100%" maxWidth={440} gap={5} hAlign="center">
+    <Stack
+      as="main"
+      minHeight="100dvh"
+      hAlign="center"
+      vAlign="center"
+      paddingInline={5}
+      paddingBlock={8}
+      className="auth-canvas"
+    >
+      <PageTransition>
+        <Stack width="100%" maxWidth={440} gap={5} hAlign="center" className="mx-auto">
           <BrandMark />
 
           <Card padding={6} width="100%" className="auth-plate">
-          <Stack gap={5}>
-            <Stack gap={1}>
-              <Heading level={1}>
-                {mode === 'request' ? 'Reset password' : 'Set a new password'}
-              </Heading>
-              <Text color="secondary" size="sm">
-                {mode === 'request'
-                  ? 'Enter your email and we will send a password reset link.'
-                  : 'Choose a new password with at least 8 characters.'}
-              </Text>
+            <Stack gap={5}>
+              <Stack gap={1}>
+                <Heading level={1}>
+                  {mode === 'request' ? 'Reset password' : 'Set a new password'}
+                </Heading>
+                <Text color="secondary" size="sm">
+                  {mode === 'request'
+                    ? 'Enter your email and we will send a password reset link.'
+                    : 'Choose a new password with at least 8 characters.'}
+                </Text>
+              </Stack>
+
+              {mode === 'request' ? (
+                <Stack as="form" onSubmit={requestReset} gap={4}>
+                  <TextInput
+                    type="email"
+                    label="Email"
+                    value={email}
+                    onChange={(value) => setEmail(value)}
+                    autoComplete="email"
+                    placeholder="you@example.com"
+                    width="100%"
+                  />
+
+                  <Turnstile onToken={setCaptchaToken} />
+
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    label={busy ? 'Sending…' : 'Send reset link'}
+                    isLoading={busy}
+                    width="100%"
+                  />
+                </Stack>
+              ) : (
+                <Stack as="form" onSubmit={updatePassword} gap={4}>
+                  <TextInput
+                    type="password"
+                    label="New password"
+                    description="At least 8 characters."
+                    value={password}
+                    onChange={(value) => setPassword(value)}
+                    autoComplete="new-password"
+                    width="100%"
+                  />
+
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    label={busy ? 'Saving…' : 'Save new password'}
+                    isLoading={busy}
+                    width="100%"
+                  />
+                </Stack>
+              )}
+
+              {error && <Banner status="error" title={error} />}
+              {message && <Banner status="success" title={message} />}
+
+              <Link href="/login" size="sm">
+                Back to sign in
+              </Link>
             </Stack>
+          </Card>
 
-            {mode === 'request' ? (
-              <Stack as="form" onSubmit={requestReset} gap={4}>
-                <TextInput
-                  type="email"
-                  label="Email"
-                  value={email}
-                  onChange={(value) => setEmail(value)}
-                  autoComplete="email"
-                  placeholder="you@example.com"
-                  isRequired
-                  width="100%"
-                />
-
-                <Turnstile onToken={setCaptchaToken} />
-
-                <Button
-                  type="submit"
-                  variant="primary"
-                  label={busy ? 'Sending…' : 'Send reset link'}
-                  isLoading={busy}
-                  width="100%"
-                />
-              </Stack>
-            ) : (
-              <Stack as="form" onSubmit={updatePassword} gap={4}>
-                <TextInput
-                  type="password"
-                  label="New password"
-                  description="At least 8 characters."
-                  value={password}
-                  onChange={(value) => setPassword(value)}
-                  autoComplete="new-password"
-                  isRequired
-                  width="100%"
-                />
-
-                <Button
-                  type="submit"
-                  variant="primary"
-                  label={busy ? 'Saving…' : 'Save new password'}
-                  isLoading={busy}
-                  width="100%"
-                />
-              </Stack>
-            )}
-
-            {error && <Banner status="error" title={error} />}
-            {message && <Banner status="success" title={message} />}
-
-            <Link href="/login" size="sm">
-              Back to sign in
+          <HStack hAlign="center" gap={4} wrap="wrap">
+            <Link href={LEGAL.termsUrl} isExternalLink size="sm" color="secondary">
+              Terms of Service
             </Link>
-          </Stack>
-        </Card>
-
-        <HStack hAlign="center" gap={4} wrap="wrap">
-          <Link href={LEGAL.termsUrl} isExternalLink size="sm" color="secondary">
-            Terms of Service
-          </Link>
-          <Link href={LEGAL.privacyUrl} isExternalLink size="sm" color="secondary">
-            Privacy Policy
-          </Link>
-        </HStack>
-      </Stack>
-      </Stack>
-    </PageTransition>
+            <Link href={LEGAL.privacyUrl} isExternalLink size="sm" color="secondary">
+              Privacy Policy
+            </Link>
+          </HStack>
+        </Stack>
+      </PageTransition>
+    </Stack>
   )
 }
