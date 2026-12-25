@@ -88,3 +88,12 @@ RULES:
   upgrade --from <old version> --apply   run after a dependency bump
 To remove this block, run `astryx init --remove-agents`, which removes it from the agent files at the project root and in the folder you run it in; from any other file it leaves, delete everything from ASTRYX:START to ASTRYX:END.
 <!-- ASTRYX:END -->
+
+## Security & Gate Rules (Decbricks Contributor Platform)
+
+- Never weaken an RLS policy, `GRANT`, `REVOKE`, `security definer` check, or test to make something pass.
+- Never expose `SUPABASE_SECRET_KEY` / service role credentials to Vite (`VITE_*`) or client bundles.
+- Confidential project briefs (`project_briefs`) have zero client grants and are readable only via `get_project_brief()` (audited); brief text never appears in emails, notifications, logs, error messages, or non-member responses.
+- Every UI change must pass `npm run typecheck && npm run lint && npm run test:unit && npm run build && npx astryx doctor --built dist`.
+- Every schema/RLS change must pass `npx -y supabase@3.6.0 db reset && npm run test:rls`.
+
