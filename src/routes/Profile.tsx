@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
-import { useAuth } from '../lib/auth.tsx'
+import { useAuth } from '../lib/authContext.ts'
 
 function initials(name: string | null): string {
   if (!name) return '?'

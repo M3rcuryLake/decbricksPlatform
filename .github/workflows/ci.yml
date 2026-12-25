@@ -35,10 +35,16 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Unit tests
+        run: npm run test:unit
+
       - name: Build
         run: npm run build
 
-      - name: Detect Supabase or test changes
+      - name: Astryx doctor
+        run: npx astryx doctor --built dist
+
+      - name: Detect Supabase, lib, or test changes
         id: changes
         shell: bash
         run: |
@@ -54,7 +60,7 @@ jobs:
               changed=$(git diff --name-only "$before" HEAD)
             fi
           fi
-          if echo "$changed" | grep -Eq '^(supabase|tests)/'; then
+          if echo "$changed" | grep -Eq '^(supabase|tests|src/lib)/'; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           else
             echo "changed=false" >> "$GITHUB_OUTPUT"
@@ -76,6 +82,6 @@ jobs:
                   -e 's/^PUBLISHABLE_KEY=/VITE_SUPABASE_PUBLISHABLE_KEY=/' \
                   -e 's/^SECRET_KEY=/SUPABASE_SECRET_KEY=/' > .env.test
 
-      - name: Test
+      - name: RLS tests
         if: steps.changes.outputs.changed == 'true'
-        run: npm test
+        run: npm run test:rls

@@ -1,5 +1,5 @@
 import { useLocation, useNavigate } from 'react-router'
-import { useAuth } from '../lib/auth.tsx'
+import { useAuth } from '../lib/authContext.ts'
 
 type NavItem = {
   label: string

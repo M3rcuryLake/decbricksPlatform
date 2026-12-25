@@ -1,5 +1,5 @@
 import { Navigate, Outlet } from 'react-router'
-import { useAuth } from '../lib/auth.tsx'
+import { useAuth } from '../lib/authContext.ts'
 
 function Loading() {
   return (

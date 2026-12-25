@@ -1,4 +1,4 @@
-import { useAuth } from '../lib/auth.tsx'
+import { useAuth } from '../lib/authContext.ts'
 
 export default function Help() {
   const { signOut } = useAuth()

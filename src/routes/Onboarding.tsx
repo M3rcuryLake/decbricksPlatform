@@ -1,6 +1,6 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import { Navigate, useNavigate } from 'react-router'
-import { useAuth } from '../lib/auth.tsx'
+import { useAuth } from '../lib/authContext.ts'
 import { LEGAL } from '../lib/legal.ts'
 import { missingOnboardingItems, type OnboardingForm } from '../lib/onboardingValidation.ts'
 import { destinationForStatus } from '../lib/statusRouting.ts'

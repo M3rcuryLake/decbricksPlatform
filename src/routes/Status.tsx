@@ -1,5 +1,5 @@
 import { Link, Navigate } from 'react-router'
-import { useAuth } from '../lib/auth.tsx'
+import { useAuth } from '../lib/authContext.ts'
 
 const COPY = {
   applied: {
