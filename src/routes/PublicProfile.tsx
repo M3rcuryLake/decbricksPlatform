@@ -114,7 +114,7 @@ export default function PublicProfile() {
 
   if (error) {
     return (
-      <Section maxWidth={1320} variant="transparent" padding={0}>
+      <Section width="100%" variant="transparent" padding={0}>
         <VStack gap={4}>
           <Banner status="error" title="Could not load profile" description={error} />
           <Link href="/contributors">Back to contributors</Link>
@@ -142,7 +142,7 @@ export default function PublicProfile() {
   const hasRight = Boolean(hasAcademic || hasLinks)
 
   return (
-    <Section maxWidth={1320} variant="transparent" padding={0}>
+    <Section width="100%" variant="transparent" padding={0}>
       <VStack gap={8}>
         <Link href="/contributors" type="supporting">
           Back to contributors

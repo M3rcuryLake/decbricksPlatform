@@ -208,7 +208,7 @@ export default function AdminAudit() {
   )
 
   return (
-    <Section maxWidth={1440} variant="transparent" padding={0}>
+    <Section width="100%" variant="transparent" padding={0}>
       <VStack gap={8}>
         <VStack gap={1}>
           <Heading level={1}>Audit log</Heading>

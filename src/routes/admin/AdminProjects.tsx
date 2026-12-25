@@ -702,7 +702,7 @@ export default function AdminProjects() {
   )
 
   return (
-    <Section maxWidth={1440} variant="transparent" padding={0}>
+    <Section width="100%" variant="transparent" padding={0}>
       <VStack gap={8}>
         <HStack hAlign="between" vAlign="end" gap={4} wrap="wrap">
           <VStack gap={1}>

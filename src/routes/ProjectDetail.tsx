@@ -766,7 +766,7 @@ export default function ProjectDetail() {
 
   if (detail.error) {
     return (
-      <Section maxWidth={1320} variant="transparent" padding={0}>
+      <Section width="100%" variant="transparent" padding={0}>
         <VStack gap={4}>
           <Banner status="error" title="Could not load project" description={detail.error} />
           <Link href="/projects">Back to projects</Link>
@@ -906,7 +906,7 @@ export default function ProjectDetail() {
   ]
 
   return (
-    <Section maxWidth={1320} variant="transparent" padding={0}>
+    <Section width="100%" variant="transparent" padding={0}>
       <VStack gap={8}>
         <Link href="/projects" type="supporting">
           Back to projects

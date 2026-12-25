@@ -391,7 +391,7 @@ export default function Profile() {
   })
 
   return (
-    <Section maxWidth={1320} variant="transparent" padding={0}>
+    <Section width="100%" variant="transparent" padding={0}>
       <VStack gap={8}>
         <Card padding={6}>
           <HStack gap={4} hAlign="between" vAlign="center" wrap="wrap">

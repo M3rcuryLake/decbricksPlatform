@@ -88,7 +88,7 @@ export function TableSkeleton({ rows = 6 }: { rows?: number }) {
 
 export function DetailPageSkeleton() {
   return (
-    <Section maxWidth={960} variant="transparent" padding={0}>
+    <Section width="100%" variant="transparent" padding={0}>
       <VStack gap={6}>
         <HStack gap={4} vAlign="center">
           <Skeleton width={56} height={56} radius="rounded" index={0} />

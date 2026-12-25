@@ -167,7 +167,7 @@ export default function Notifications() {
   }
 
   return (
-    <Section maxWidth={1320} variant="transparent" padding={0}>
+    <Section width="100%" variant="transparent" padding={0}>
       <VStack gap={8}>
         <HStack gap={4} hAlign="between" vAlign="end" wrap="wrap">
           <VStack gap={1}>
