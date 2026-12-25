@@ -1,21 +1,26 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'react-router'
 import { Avatar } from '@astryxdesign/core/Avatar'
 import { Badge } from '@astryxdesign/core/Badge'
 import { Banner } from '@astryxdesign/core/Banner'
+import { Button } from '@astryxdesign/core/Button'
 import { Card } from '@astryxdesign/core/Card'
 import { Divider } from '@astryxdesign/core/Divider'
+import { EmptyState } from '@astryxdesign/core/EmptyState'
 import { Heading } from '@astryxdesign/core/Heading'
 import { Link } from '@astryxdesign/core/Link'
 import { Section } from '@astryxdesign/core/Section'
 import { HStack, VStack } from '@astryxdesign/core/Stack'
+import { Table } from '@astryxdesign/core/Table'
 import { Text } from '@astryxdesign/core/Text'
+import { TextArea } from '@astryxdesign/core/TextArea'
 import { Token } from '@astryxdesign/core/Token'
 import { useAuth } from '../lib/authContext.ts'
 import { supabase } from '../lib/supabase.ts'
 
 type ProjectStatus = 'draft' | 'open' | 'in_progress' | 'paused' | 'completed'
 type ProjectRole = 'lead' | 'exec_pm' | 'member'
+type ApplicationStatus = 'pending' | 'accepted' | 'rejected' | 'withdrawn'
 
 type ProjectRow = {
   id: string
@@ -36,6 +41,47 @@ type TeamMemberRow = {
   handle: string | null
   full_name: string | null
   avatar_url: string | null
+}
+
+type OwnApplicationRow = {
+  id: string
+  project_id: string
+  user_id: string
+  note: string
+  status: ApplicationStatus
+  created_at: string
+  decided_at: string | null
+}
+
+type ProjectApplicantRow = {
+  application_id: string
+  user_id: string
+  handle: string | null
+  full_name: string | null
+  note: string
+  status: ApplicationStatus
+  created_at: string
+  has_resume: boolean
+}
+
+const APPLICATION_STATUS_META: Record<
+  ApplicationStatus,
+  { label: string; variant: 'info' | 'success' | 'error' | 'neutral' }
+> = {
+  pending: { label: 'Pending', variant: 'info' },
+  accepted: { label: 'Accepted', variant: 'success' },
+  rejected: { label: 'Rejected', variant: 'error' },
+  withdrawn: { label: 'Withdrawn', variant: 'neutral' },
+}
+
+function formatDate(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return '—'
+  return date.toLocaleDateString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  })
 }
 
 const STATUS_META: Record<
@@ -115,6 +161,25 @@ type BriefState = {
   error: string | null
 }
 
+type OwnApplicationsState = {
+  projectId: string | null
+  rows: OwnApplicationRow[]
+  loading: boolean
+  error: string | null
+}
+
+type ApplicantsState = {
+  projectId: string | null
+  rows: ProjectApplicantRow[]
+  loading: boolean
+  error: string | null
+}
+
+type FeedbackMessage = {
+  status: 'success' | 'error'
+  message: string
+}
+
 export default function ProjectDetail() {
   const { slug } = useParams<{ slug: string }>()
   const { profile } = useAuth()
@@ -132,6 +197,27 @@ export default function ProjectDetail() {
     loading: false,
     error: null,
   })
+
+  const [ownAppsState, setOwnAppsState] = useState<OwnApplicationsState>({
+    projectId: null,
+    rows: [],
+    loading: false,
+    error: null,
+  })
+  const [applyNote, setApplyNote] = useState('')
+  const [applyBusy, setApplyBusy] = useState(false)
+  const [withdrawBusy, setWithdrawBusy] = useState(false)
+  const [applyFeedback, setApplyFeedback] = useState<FeedbackMessage | null>(null)
+
+  const [applicantsState, setApplicantsState] = useState<ApplicantsState>({
+    projectId: null,
+    rows: [],
+    loading: false,
+    error: null,
+  })
+  const [decidingId, setDecidingId] = useState<string | null>(null)
+  const [resumeLoadingId, setResumeLoadingId] = useState<string | null>(null)
+  const [staffFeedback, setStaffFeedback] = useState<FeedbackMessage | null>(null)
 
   useEffect(() => {
     if (!slug) return
@@ -184,11 +270,70 @@ export default function ProjectDetail() {
   const detailReady = Boolean(slug && detail.slug === slug)
   const project = detailReady ? detail.project : null
   const team = detailReady ? detail.team : []
+  const isActiveUser = profile?.status === 'active'
   const isAdmin = profile?.global_role === 'admin'
-  const isTeamMember = Boolean(
-    profile?.id && team.some((member) => member.user_id === profile.id),
-  )
+  const myProjectRole = profile?.id
+    ? (team.find((member) => member.user_id === profile.id)?.role ?? null)
+    : null
+  const isTeamMember = myProjectRole !== null
   const canReadBrief = Boolean(project && (isAdmin || isTeamMember))
+  const isStaff = Boolean(
+    project &&
+      isActiveUser &&
+      (isAdmin || myProjectRole === 'lead' || myProjectRole === 'exec_pm'),
+  )
+  const canLoadOwnApplications = Boolean(project && profile?.id && isActiveUser && !isTeamMember)
+
+  const refreshTeam = useCallback(async (projectId: string) => {
+    const { data: teamData, error: teamError } = await supabase.rpc('list_project_team', {
+      p_project_ids: [projectId],
+    })
+    if (teamError) return
+    setDetail((prev) =>
+      prev.project?.id === projectId
+        ? { ...prev, team: (teamData ?? []) as TeamMemberRow[] }
+        : prev,
+    )
+  }, [])
+
+  const refreshOwnApplications = useCallback(async (projectId: string, userId: string) => {
+    const { data, error } = await supabase
+      .from('applications')
+      .select('id, project_id, user_id, note, status, created_at, decided_at')
+      .eq('project_id', projectId)
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+
+    if (error) {
+      setOwnAppsState({ projectId, rows: [], loading: false, error: error.message })
+      return
+    }
+
+    setOwnAppsState({
+      projectId,
+      rows: (data ?? []) as OwnApplicationRow[],
+      loading: false,
+      error: null,
+    })
+  }, [])
+
+  const refreshApplicants = useCallback(async (projectId: string) => {
+    const { data, error } = await supabase.rpc('list_project_applicants', {
+      p_project: projectId,
+    })
+
+    if (error) {
+      setApplicantsState({ projectId, rows: [], loading: false, error: error.message })
+      return
+    }
+
+    setApplicantsState({
+      projectId,
+      rows: (data ?? []) as ProjectApplicantRow[],
+      loading: false,
+      error: null,
+    })
+  }, [])
 
   useEffect(() => {
     if (!project || !canReadBrief) return
@@ -219,6 +364,195 @@ export default function ProjectDetail() {
       cancelled = true
     }
   }, [project, canReadBrief])
+
+  useEffect(() => {
+    if (!project || !profile?.id || !canLoadOwnApplications) return
+    let cancelled = false
+
+    void (async () => {
+      setOwnAppsState({ projectId: project.id, rows: [], loading: true, error: null })
+      const { data, error } = await supabase
+        .from('applications')
+        .select('id, project_id, user_id, note, status, created_at, decided_at')
+        .eq('project_id', project.id)
+        .eq('user_id', profile.id)
+        .order('created_at', { ascending: false })
+
+      if (cancelled) return
+
+      if (error) {
+        setOwnAppsState({ projectId: project.id, rows: [], loading: false, error: error.message })
+        return
+      }
+
+      setOwnAppsState({
+        projectId: project.id,
+        rows: (data ?? []) as OwnApplicationRow[],
+        loading: false,
+        error: null,
+      })
+    })()
+
+    return () => {
+      cancelled = true
+    }
+  }, [project, profile?.id, canLoadOwnApplications])
+
+  useEffect(() => {
+    if (!project || !isStaff) return
+    let cancelled = false
+
+    void (async () => {
+      setApplicantsState({ projectId: project.id, rows: [], loading: true, error: null })
+      const { data, error } = await supabase.rpc('list_project_applicants', {
+        p_project: project.id,
+      })
+
+      if (cancelled) return
+
+      if (error) {
+        setApplicantsState({
+          projectId: project.id,
+          rows: [],
+          loading: false,
+          error: error.message,
+        })
+        return
+      }
+
+      setApplicantsState({
+        projectId: project.id,
+        rows: (data ?? []) as ProjectApplicantRow[],
+        loading: false,
+        error: null,
+      })
+    })()
+
+    return () => {
+      cancelled = true
+    }
+  }, [project, isStaff])
+
+  async function handleApply() {
+    if (!project || !profile?.id || applyBusy) return
+    setApplyBusy(true)
+    setApplyFeedback(null)
+    try {
+      const { error } = await supabase.from('applications').insert({
+        project_id: project.id,
+        user_id: profile.id,
+        note: applyNote.trim(),
+      })
+
+      if (error) {
+        setApplyFeedback({ status: 'error', message: error.message })
+        return
+      }
+
+      setApplyNote('')
+      setApplyFeedback({ status: 'success', message: 'Application submitted.' })
+      await refreshOwnApplications(project.id, profile.id)
+      if (isStaff) {
+        await refreshApplicants(project.id)
+      }
+    } finally {
+      setApplyBusy(false)
+    }
+  }
+
+  async function handleWithdraw(applicationId: string) {
+    if (!project || !profile?.id || withdrawBusy) return
+    setWithdrawBusy(true)
+    setApplyFeedback(null)
+    try {
+      const { error } = await supabase
+        .from('applications')
+        .update({ status: 'withdrawn' })
+        .eq('id', applicationId)
+
+      if (error) {
+        setApplyFeedback({ status: 'error', message: error.message })
+        return
+      }
+
+      setApplyFeedback({ status: 'success', message: 'Application withdrawn.' })
+      await refreshOwnApplications(project.id, profile.id)
+      if (isStaff) {
+        await refreshApplicants(project.id)
+      }
+    } finally {
+      setWithdrawBusy(false)
+    }
+  }
+
+  async function handleViewResume(ownerId: string) {
+    if (resumeLoadingId !== null) return
+    setStaffFeedback(null)
+    setResumeLoadingId(ownerId)
+    try {
+      const { data, error } = await supabase.functions.invoke<{ url?: string }>(
+        'sign-resume-url',
+        { body: { owner_id: ownerId } },
+      )
+      if (error || !data?.url) {
+        setStaffFeedback({ status: 'error', message: 'Could not open applicant resume.' })
+        return
+      }
+      window.open(data.url, '_blank', 'noopener,noreferrer')
+    } catch {
+      setStaffFeedback({ status: 'error', message: 'Could not open applicant resume.' })
+    } finally {
+      setResumeLoadingId(null)
+    }
+  }
+
+  async function handleDecide(row: ProjectApplicantRow, accept: boolean) {
+    if (!project || decidingId !== null) return
+    setStaffFeedback(null)
+    setDecidingId(row.application_id)
+    try {
+      const { data, error } = await supabase.rpc('decide_application', {
+        p_application: row.application_id,
+        p_accept: accept,
+      })
+
+      if (error) {
+        const message = error.message.includes('project_full')
+          ? 'All member slots for this project are already filled.'
+          : error.message
+        setStaffFeedback({ status: 'error', message })
+        return
+      }
+
+      const notificationId =
+        typeof data === 'string'
+          ? data
+          : data &&
+              typeof data === 'object' &&
+              'notification_id' in data &&
+              typeof (data as { notification_id?: unknown }).notification_id === 'string'
+            ? (data as { notification_id: string }).notification_id
+            : null
+
+      if (notificationId) {
+        try {
+          await supabase.functions.invoke('send-email', {
+            body: { notification_id: notificationId },
+          })
+        } catch {
+          // Best-effort email notification; decision already committed.
+        }
+      }
+
+      await Promise.all([refreshTeam(project.id), refreshApplicants(project.id)])
+      setStaffFeedback({
+        status: 'success',
+        message: accept ? 'Applicant accepted.' : 'Applicant rejected.',
+      })
+    } finally {
+      setDecidingId(null)
+    }
+  }
 
   if (!slug) {
     return <NotFoundCard />
@@ -254,6 +588,108 @@ export default function ProjectDetail() {
   const openSlots = Math.max(0, project.member_slots - members.length)
   const techStack = project.tech_stack ?? []
   const briefLoaded = briefState.projectId === project.id && !briefState.loading
+  const ownAppsLoaded = ownAppsState.projectId === project.id && !ownAppsState.loading
+  const latestApplication = ownAppsLoaded ? (ownAppsState.rows[0] ?? null) : null
+  const hasLiveApplication =
+    ownAppsLoaded &&
+    ownAppsState.rows.some((app) => app.status === 'pending' || app.status === 'accepted')
+  const showApplyCard =
+    canLoadOwnApplications &&
+    project.status === 'open' &&
+    openSlots > 0 &&
+    ownAppsLoaded &&
+    !hasLiveApplication
+  const showPendingCard = canLoadOwnApplications && latestApplication?.status === 'pending'
+  const applicantsLoaded = applicantsState.projectId === project.id && !applicantsState.loading
+
+  const applicantColumns = [
+    {
+      key: 'applicant',
+      header: 'Applicant',
+      renderCell: (row: ProjectApplicantRow) => {
+        const displayName = row.full_name ?? (row.handle ? `@${row.handle}` : 'Applicant')
+        return (
+          <VStack gap={0.5}>
+            {row.handle ? (
+              <Link href={`/u/${row.handle}`} weight="semibold" color="primary">
+                {row.full_name ?? `@${row.handle}`}
+              </Link>
+            ) : (
+              <Text weight="semibold">{displayName}</Text>
+            )}
+            {row.handle && (
+              <Text type="code" color="secondary">
+                @{row.handle}
+              </Text>
+            )}
+          </VStack>
+        )
+      },
+    },
+    {
+      key: 'note',
+      header: 'Note',
+      renderCell: (row: ProjectApplicantRow) => (
+        <Text color={row.note ? 'primary' : 'secondary'}>{row.note || '—'}</Text>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      renderCell: (row: ProjectApplicantRow) => {
+        const meta = APPLICATION_STATUS_META[row.status]
+        return <Badge variant={meta.variant} label={meta.label} />
+      },
+    },
+    {
+      key: 'created_at',
+      header: 'Submitted',
+      renderCell: (row: ProjectApplicantRow) => (
+        <Text type="code" color="secondary" hasTabularNumbers>
+          {formatDate(row.created_at)}
+        </Text>
+      ),
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      align: 'end' as const,
+      renderCell: (row: ProjectApplicantRow) => (
+        <HStack gap={2} hAlign="end" wrap="wrap">
+          {row.has_resume && (
+            <Button
+              label="View resume"
+              size="sm"
+              variant="ghost"
+              isLoading={resumeLoadingId === row.user_id}
+              isDisabled={resumeLoadingId !== null && resumeLoadingId !== row.user_id}
+              onClick={() => void handleViewResume(row.user_id)}
+            />
+          )}
+          {row.status === 'pending' && (
+            <>
+              <Button
+                label="Accept"
+                size="sm"
+                variant="primary"
+                isLoading={decidingId === row.application_id}
+                isDisabled={decidingId !== null}
+                onClick={() => void handleDecide(row, true)}
+              />
+              <Button
+                label="Reject"
+                size="sm"
+                variant="destructive"
+                isLoading={decidingId === row.application_id}
+                isDisabled={decidingId !== null}
+                onClick={() => void handleDecide(row, false)}
+              />
+            </>
+          )}
+        </HStack>
+      ),
+    },
+  ]
 
   return (
     <Section maxWidth={960} variant="transparent" padding={0}>
@@ -358,6 +794,128 @@ export default function ProjectDetail() {
             </VStack>
           </VStack>
         </Section>
+
+        {canLoadOwnApplications && ownAppsState.error && (
+          <Banner
+            status="error"
+            title="Could not load your application status"
+            description={ownAppsState.error}
+          />
+        )}
+
+        {showPendingCard && latestApplication && (
+          <Card padding={5}>
+            <VStack gap={3}>
+              <HStack gap={3} hAlign="between" vAlign="center" wrap="wrap">
+                <Heading level={2}>Your application</Heading>
+                <Badge variant="info" label="Application pending" />
+              </HStack>
+              <Text type="supporting" color="secondary" hasTabularNumbers>
+                Submitted {formatDate(latestApplication.created_at)}
+              </Text>
+              {latestApplication.note && (
+                <Text color="primary">{latestApplication.note}</Text>
+              )}
+              {applyFeedback && (
+                <Banner
+                  status={applyFeedback.status}
+                  title={applyFeedback.message}
+                  isDismissable
+                  onDismiss={() => setApplyFeedback(null)}
+                />
+              )}
+              <HStack gap={2}>
+                <Button
+                  label="Withdraw application"
+                  variant="secondary"
+                  isLoading={withdrawBusy}
+                  onClick={() => void handleWithdraw(latestApplication.id)}
+                />
+              </HStack>
+            </VStack>
+          </Card>
+        )}
+
+        {showApplyCard && (
+          <Card padding={5}>
+            <VStack gap={4}>
+              <VStack gap={1}>
+                <Heading level={2}>Apply to project</Heading>
+                <Text color="secondary">
+                  Submit an application for review by the project Lead or EPM.
+                </Text>
+              </VStack>
+              {applyFeedback && (
+                <Banner
+                  status={applyFeedback.status}
+                  title={applyFeedback.message}
+                  isDismissable
+                  onDismiss={() => setApplyFeedback(null)}
+                />
+              )}
+              <TextArea
+                label="Application note"
+                isOptional
+                description="Up to 1,000 characters."
+                placeholder="Share relevant experience or why you want to join this project."
+                value={applyNote}
+                onChange={(value) => setApplyNote(value)}
+                rows={3}
+                maxLength={1000}
+                htmlMaxLength={1000}
+                width="100%"
+                isDisabled={applyBusy}
+              />
+              <HStack gap={2}>
+                <Button
+                  label="Apply to project"
+                  variant="primary"
+                  isLoading={applyBusy}
+                  onClick={() => void handleApply()}
+                />
+              </HStack>
+            </VStack>
+          </Card>
+        )}
+
+        {isStaff && (
+          <Card padding={5}>
+            <VStack gap={4}>
+              <Heading level={2}>Applicants</Heading>
+              {staffFeedback && (
+                <Banner
+                  status={staffFeedback.status}
+                  title={staffFeedback.message}
+                  isDismissable
+                  onDismiss={() => setStaffFeedback(null)}
+                />
+              )}
+              {applicantsState.error ? (
+                <Banner
+                  status="error"
+                  title="Could not load applicants"
+                  description={applicantsState.error}
+                />
+              ) : !applicantsLoaded ? (
+                <Text color="secondary">Loading applicants…</Text>
+              ) : (
+                <Table
+                  data={applicantsState.rows}
+                  columns={applicantColumns}
+                  idKey="application_id"
+                  hasHover
+                  emptyState={
+                    <EmptyState
+                      title="No applications yet"
+                      description="Applications submitted to this project will appear here."
+                      isCompact
+                    />
+                  }
+                />
+              )}
+            </VStack>
+          </Card>
+        )}
 
         {canReadBrief ? (
           <Card padding={5}>

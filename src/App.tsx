@@ -13,6 +13,7 @@ import Help from './routes/Help.tsx'
 import Home from './routes/Home.tsx'
 import Login from './routes/Login.tsx'
 import MyProjects from './routes/MyProjects.tsx'
+import Notifications from './routes/Notifications.tsx'
 import Onboarding from './routes/Onboarding.tsx'
 import Profile from './routes/Profile.tsx'
 import ProjectDetail from './routes/ProjectDetail.tsx'
@@ -56,6 +57,7 @@ export default function App() {
                 <Route path="/projects" element={<Projects />} />
                 <Route path="/projects/:slug" element={<ProjectDetail />} />
                 <Route path="/my-projects" element={<MyProjects />} />
+                <Route path="/notifications" element={<Notifications />} />
                 <Route path="/me" element={<Profile />} />
                 <Route path="/settings" element={<Settings />} />
                 <Route path="/help" element={<Help />} />
