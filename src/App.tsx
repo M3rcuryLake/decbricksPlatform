@@ -5,11 +5,13 @@ import { RequireActive, RequireAdmin, RequireSession } from './components/guards
 import Layout from './components/Layout.tsx'
 import { AuthProvider } from './lib/auth.tsx'
 import AdminUsers from './routes/AdminUsers.tsx'
+import Contributors from './routes/Contributors.tsx'
 import Help from './routes/Help.tsx'
 import Home from './routes/Home.tsx'
 import Login from './routes/Login.tsx'
 import Onboarding from './routes/Onboarding.tsx'
 import Profile from './routes/Profile.tsx'
+import PublicProfile from './routes/PublicProfile.tsx'
 import Reset from './routes/Reset.tsx'
 import Settings from './routes/Settings.tsx'
 import Signup from './routes/Signup.tsx'
@@ -43,6 +45,8 @@ export default function App() {
             <Route element={<RequireActive />}>
               <Route element={<Layout />}>
                 <Route path="/" element={<Home />} />
+                <Route path="/contributors" element={<Contributors />} />
+                <Route path="/u/:handle" element={<PublicProfile />} />
                 <Route path="/me" element={<Profile />} />
                 <Route path="/settings" element={<Settings />} />
                 <Route path="/help" element={<Help />} />
