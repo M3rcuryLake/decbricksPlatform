@@ -21,6 +21,7 @@ import { TextArea } from '@astryxdesign/core/TextArea'
 import { TextInput } from '@astryxdesign/core/TextInput'
 import { Token } from '@astryxdesign/core/Token'
 import { useToast } from '@astryxdesign/core/Toast'
+import { GitHubIcon, LinkedInIcon } from '../components/NavIcons.tsx'
 import { DetailPageSkeleton } from '../components/Skeletons.tsx'
 import { VerifiedBadge } from '../components/VerifiedBadge.tsx'
 import { useAuth, type GlobalRole } from '../lib/authContext.ts'
@@ -860,16 +861,26 @@ export default function Profile() {
                       <Text>{session?.user.email ?? 'No email'}</Text>
                     </VStack>
                     <Divider />
-                    <HStack gap={3} wrap="wrap">
+                    <HStack gap={4} wrap="wrap">
                       {profile.linkedin_url && (
-                        <Link href={profile.linkedin_url} isExternalLink>
-                          LinkedIn
-                        </Link>
+                        <HStack gap={1.5} vAlign="center">
+                          <Text color="secondary">
+                            <LinkedInIcon />
+                          </Text>
+                          <Link href={profile.linkedin_url} isExternalLink>
+                            LinkedIn
+                          </Link>
+                        </HStack>
                       )}
                       {profile.github_url && (
-                        <Link href={profile.github_url} isExternalLink>
-                          GitHub
-                        </Link>
+                        <HStack gap={1.5} vAlign="center">
+                          <Text color="secondary">
+                            <GitHubIcon />
+                          </Text>
+                          <Link href={profile.github_url} isExternalLink>
+                            GitHub
+                          </Link>
+                        </HStack>
                       )}
                       {!profile.linkedin_url && !profile.github_url && (
                         <Text type="supporting" color="secondary">

@@ -6,6 +6,7 @@ import { List, ListItem } from '@astryxdesign/core/List'
 import { Section } from '@astryxdesign/core/Section'
 import { HStack, VStack } from '@astryxdesign/core/Stack'
 import { Text } from '@astryxdesign/core/Text'
+import { DiscordIcon } from '../components/NavIcons.tsx'
 import { LEGAL } from '../lib/legal.ts'
 
 const DISCORD_URL = 'https://discord.gg/decbricks'
@@ -63,6 +64,7 @@ export default function Help() {
               <Button
                 label="Open Discord"
                 variant="primary"
+                icon={<DiscordIcon />}
                 href={DISCORD_URL}
                 target="_blank"
                 rel="noopener noreferrer"

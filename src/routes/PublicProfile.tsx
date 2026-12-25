@@ -13,6 +13,7 @@ import { HStack, Stack, VStack } from '@astryxdesign/core/Stack'
 import { Text } from '@astryxdesign/core/Text'
 import { Token } from '@astryxdesign/core/Token'
 import { SearchIcon } from '../components/EmptyIcons.tsx'
+import { GitHubIcon, LinkedInIcon } from '../components/NavIcons.tsx'
 import { DetailPageSkeleton } from '../components/Skeletons.tsx'
 import { VerifiedBadge } from '../components/VerifiedBadge.tsx'
 import type { GlobalRole } from '../lib/authContext.ts'
@@ -268,14 +269,22 @@ export default function PublicProfile() {
                   <Card padding={5}>
                     <VStack gap={3}>
                       <Heading level={2}>Links</Heading>
-                      <HStack gap={3} vAlign="center" wrap="wrap">
+                      <HStack gap={4} vAlign="center" wrap="wrap">
                         {member.linkedin_url && (
-                          <Link href={member.linkedin_url} isExternalLink>
-                            LinkedIn
-                          </Link>
+                          <HStack gap={1.5} vAlign="center">
+                            <Text color="secondary">
+                              <LinkedInIcon />
+                            </Text>
+                            <Link href={member.linkedin_url} isExternalLink>
+                              LinkedIn
+                            </Link>
+                          </HStack>
                         )}
                         {member.github_url && (
                           <HStack gap={1.5} vAlign="center">
+                            <Text color="secondary">
+                              <GitHubIcon />
+                            </Text>
                             <Link href={member.github_url} isExternalLink>
                               GitHub
                             </Link>

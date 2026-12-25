@@ -13,6 +13,7 @@ import { HStack, VStack } from '@astryxdesign/core/Stack'
 import { Text } from '@astryxdesign/core/Text'
 import { TextInput } from '@astryxdesign/core/TextInput'
 import { useToast } from '@astryxdesign/core/Toast'
+import { GitHubIcon, GoogleIcon } from '../components/NavIcons.tsx'
 import { ListSkeleton } from '../components/Skeletons.tsx'
 import { useAuth } from '../lib/authContext.ts'
 import { supabase } from '../lib/supabase.ts'
@@ -264,6 +265,7 @@ export default function Settings() {
                   <ListItem
                     key={id}
                     label={label}
+                    startContent={id === 'github' ? <GitHubIcon /> : <GoogleIcon />}
                     description={
                       identity
                         ? (identity.identity_data?.email as string | undefined) ??

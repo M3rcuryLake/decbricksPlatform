@@ -16,11 +16,11 @@ import {
   BriefcaseIcon,
   ChevronDownIcon,
   ChevronsUpDownIcon,
+  DiscordIcon,
   HelpNavIcon,
   HomeIcon,
   LayersIcon,
   LogOutIcon,
-  MessageSquareIcon,
   ShieldNavIcon,
   SlidersIcon,
   UserNavIcon,
@@ -265,7 +265,7 @@ export default function Sidebar() {
         <SideNavItem
           label="Discord"
           size="lg"
-          icon={<MessageSquareIcon />}
+          icon={<DiscordIcon />}
           onClick={() => window.open(DISCORD_URL, '_blank', 'noopener,noreferrer')}
           endContent={<Text type="supporting" color="disabled">↗</Text>}
         />
