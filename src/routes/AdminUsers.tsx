@@ -398,8 +398,8 @@ export default function AdminUsers() {
   )
 
   return (
-    <Section maxWidth={1280} variant="transparent" padding={0}>
-      <VStack gap={6}>
+    <Section maxWidth={1440} variant="transparent" padding={0}>
+      <VStack gap={8}>
         <VStack gap={1}>
           <Heading level={1}>Users</Heading>
           <Text color="secondary">

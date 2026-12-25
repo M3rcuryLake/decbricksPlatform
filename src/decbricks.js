@@ -17,15 +17,15 @@ export const decbricksTheme = {
   name: 'decbricks',
   __built: true,
   tokens: {
-    "--color-background-body": "light-dark(#f8f9fb, #0f0f0f)",
-    "--color-background-surface": "light-dark(#ffffff, #141416)",
-    "--color-background-card": "light-dark(#ffffff, #141416)",
-    "--color-background-popover": "light-dark(#ffffff, #1e1e22)",
-    "--color-background-muted": "light-dark(#f2f4f8, #1a1a1d)",
+    "--color-background-body": "light-dark(#f8f9fb, #0f0f11)",
+    "--color-background-surface": "light-dark(#ffffff, #141518)",
+    "--color-background-card": "light-dark(#ffffff, #15161a)",
+    "--color-background-popover": "light-dark(#ffffff, #1e2026)",
+    "--color-background-muted": "light-dark(#f2f4f8, #1c1d22)",
     "--color-background-inverted": "light-dark(#111318, #ebebeb)",
     "--color-text-primary": "light-dark(#111318, #f4f4f5)",
-    "--color-text-secondary": "light-dark(#434956, #a1a4ae)",
-    "--color-text-disabled": "light-dark(#666e7d, #6e717c)",
+    "--color-text-secondary": "light-dark(#434956, #a4a7b2)",
+    "--color-text-disabled": "light-dark(#666e7d, #70737f)",
     "--color-text-accent": "light-dark(#1d4ed8, #60a5fa)",
     "--color-accent": "light-dark(#1d4ed8, #3b82f6)",
     "--color-accent-muted": "light-dark(rgba(29, 78, 216, 0.08), rgba(59, 130, 246, 0.14))",
@@ -33,11 +33,21 @@ export const decbricksTheme = {
     "--color-error": "light-dark(#dc2626, #f87171)",
     "--color-text-error": "light-dark(#dc2626, #f87171)",
     "--color-border-error": "light-dark(#dc2626, #f87171)",
-    "--color-overlay-hover": "light-dark(rgba(15, 23, 42, 0.05), rgba(255, 255, 255, 0.05))",
+    "--color-overlay-hover": "light-dark(rgba(15, 23, 42, 0.05), rgba(255, 255, 255, 0.055))",
     "--color-overlay-pressed": "light-dark(rgba(15, 23, 42, 0.1), rgba(255, 255, 255, 0.1))",
     "--font-family-heading": "'FG Futurist', 'FG Futurist Fallback', -apple-system, BlinkMacSystemFont, sans-serif",
     "--font-family-body": "'Google Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
     "--font-family-code": "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+    "--font-size-xs": "0.75rem",
+    "--font-size-sm": "0.875rem",
+    "--font-size-base": "0.96875rem",
+    "--font-size-lg": "1.15rem",
+    "--font-size-xl": "1.45rem",
+    "--font-size-2xl": "2.125rem",
+    "--font-size-3xl": "2.5rem",
+    "--size-element-sm": "34px",
+    "--size-element-md": "40px",
+    "--size-element-lg": "46px",
     "--radius-element": "10px",
     "--radius-container": "16px",
     "--radius-page": "28px",
@@ -56,7 +66,7 @@ export const decbricksTheme = {
         "color": "light-dark(#ffffff, #141416)"
       },
       "variant:secondary": {
-        "backgroundColor": "light-dark(#ffffff, rgba(255, 255, 255, 0.04))",
+        "backgroundColor": "light-dark(#ffffff, rgba(255, 255, 255, 0.045))",
         "borderWidth": "1px",
         "borderStyle": "solid",
         "borderColor": "light-dark(rgba(15, 23, 42, 0.14), rgba(255, 255, 255, 0.12))"
@@ -102,37 +112,47 @@ export const decbricksTheme = {
     },
     "card": {
       "variant:default": {
-        "backgroundColor": "light-dark(#ffffff, #141416)",
+        "backgroundColor": "light-dark(#ffffff, #15161a)",
         "borderWidth": "1px",
         "borderStyle": "solid",
         "borderColor": "light-dark(rgba(15, 23, 42, 0.08), rgba(255, 255, 255, 0.08))",
-        "boxShadow": "light-dark(0 1px 2px rgba(15, 23, 42, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.04))"
+        "boxShadow": "light-dark(0 1px 2px rgba(15, 23, 42, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.045))"
       }
     },
     "text-input": {
       "base": {
-        "backgroundColor": "light-dark(#eff1f5, #111113)",
+        "backgroundColor": "light-dark(#eff1f5, #101114)",
         "borderColor": "light-dark(rgba(15, 23, 42, 0.12), rgba(255, 255, 255, 0.1))"
       }
     },
     "side-nav": {
       "base": {
-        "backgroundColor": "light-dark(#f8f9fb, #0b0b0d)",
+        "backgroundColor": "light-dark(#f8f9fb, #111215)",
         "borderRightWidth": "1px",
         "borderRightStyle": "solid",
         "borderRightColor": "light-dark(rgba(15, 23, 42, 0.08), rgba(255, 255, 255, 0.07))"
       }
     },
     "side-nav-item": {
+      "base": {
+        "borderRadius": "10px",
+        "fontWeight": "500",
+        "color": "light-dark(#434956, #8f939f)"
+      },
       "selected": {
-        "backgroundColor": "light-dark(rgba(29, 78, 216, 0.08), #17181d)",
-        "boxShadow": "inset 2px 0 0 light-dark(#1d4ed8, #3b82f6)",
+        "backgroundColor": "light-dark(rgba(29, 78, 216, 0.1), #22242a)",
+        "boxShadow": "inset 0 1px 0 rgba(255, 255, 255, 0.05)",
         "color": "light-dark(#111318, #f4f4f5)"
+      }
+    },
+    "side-nav-section": {
+      "base": {
+        "marginTop": "6px"
       }
     },
     "table-header-cell": {
       "base": {
-        "backgroundColor": "light-dark(#f2f4f8, #18181b)"
+        "backgroundColor": "light-dark(#f2f4f8, #191a1f)"
       }
     }
   },

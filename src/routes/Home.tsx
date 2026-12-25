@@ -110,7 +110,7 @@ export default function Home() {
           })
           .eq('status', 'open')
           .order('created_at', { ascending: false })
-          .limit(3),
+          .limit(5),
         supabase.rpc('list_project_team'),
         supabase
           .from('project_members')
@@ -164,18 +164,21 @@ export default function Home() {
     {
       key: 'open-projects',
       label: 'Open projects',
+      sublabel: 'Accepting applications',
       value: String(data.openProjectsCount),
       isAsync: true,
     },
     {
       key: 'assignments',
       label: 'Your assignments',
+      sublabel: 'Active team builds',
       value: String(data.assignmentsCount),
       isAsync: true,
     },
     {
       key: 'unread',
       label: 'Unread notifications',
+      sublabel: 'Inbox updates',
       value: String(data.unreadCount),
       isAsync: true,
     },
@@ -183,20 +186,22 @@ export default function Home() {
       ? {
           key: 'pending-verifications',
           label: 'Pending verifications',
+          sublabel: 'Awaiting admin review',
           value: String(data.pendingVerificationsCount),
           isAsync: true,
         }
       : {
           key: 'verification',
-          label: 'Verification',
+          label: 'Account status',
+          sublabel: isVerified ? 'Eligible to apply' : 'Review in progress',
           value: isVerified ? 'Verified' : 'Pending',
           isAsync: false,
         },
   ]
 
   return (
-    <Section maxWidth={1080} variant="transparent" padding={0}>
-      <VStack gap={6}>
+    <Section maxWidth={1400} variant="transparent" padding={0}>
+      <VStack gap={8}>
         <HStack gap={4} hAlign="between" vAlign="end" wrap="wrap">
           <VStack gap={2}>
             <HStack gap={2} vAlign="center" wrap="wrap">
@@ -250,20 +255,23 @@ export default function Home() {
           />
         )}
 
-        <Grid columns={{ minWidth: 180, max: 4 }} gap={3}>
+        <Grid columns={{ minWidth: 220, max: 4 }} gap={4}>
           {kpiItems.map((item, index) => (
-            <Card key={item.key} padding={4}>
-              <VStack gap={1.5}>
+            <Card key={item.key} padding={5}>
+              <VStack gap={2}>
                 <Text type="label" color="secondary">
                   {item.label}
                 </Text>
                 {loading && item.isAsync ? (
-                  <Skeleton width={56} height={30} radius={2} index={index} />
+                  <Skeleton width={72} height={36} radius={2} index={index} />
                 ) : (
-                  <Text size="2xl" weight="semibold" color="primary" hasTabularNumbers>
+                  <Text color="primary" className="kpi-value" hasTabularNumbers>
                     {item.value}
                   </Text>
                 )}
+                <Text type="supporting" color="disabled">
+                  {item.sublabel}
+                </Text>
               </VStack>
             </Card>
           ))}
@@ -271,9 +279,9 @@ export default function Home() {
 
         <Stack
           width="100%"
-          className="grid grid-cols-1 lg:grid-cols-[1.6fr_1fr] gap-5 items-start"
+          className="grid grid-cols-1 lg:grid-cols-[1.65fr_1fr] gap-6 items-start"
         >
-          <Card padding={5} width="100%">
+          <Card padding={6} width="100%">
             <VStack gap={4}>
               <HStack gap={3} hAlign="between" vAlign="center" wrap="wrap">
                 <Heading level={2}>Open builds</Heading>
@@ -316,7 +324,7 @@ export default function Home() {
 
                     return (
                       <VStack key={project.id} gap={4}>
-                        <VStack gap={2}>
+                        <VStack gap={3}>
                           <HStack gap={3} hAlign="between" vAlign="center" wrap="wrap">
                             <Link
                               href={`/projects/${project.slug}`}
@@ -325,24 +333,47 @@ export default function Home() {
                             >
                               {project.title}
                             </Link>
-                            <Text type="code" size="sm" color="secondary" hasTabularNumbers>
-                              {openSlots} / {project.member_slots} slots open
-                            </Text>
+                            <HStack gap={2} vAlign="center">
+                              <HStack className="slot-meter" aria-hidden>
+                                {Array.from({ length: project.member_slots }).map((_, idx) => (
+                                  <Stack
+                                    key={idx}
+                                    className={
+                                      idx < memberCount
+                                        ? 'slot-tick slot-tick-filled'
+                                        : 'slot-tick'
+                                    }
+                                  />
+                                ))}
+                              </HStack>
+                              <Text type="code" size="sm" color="secondary" hasTabularNumbers>
+                                {openSlots}/{project.member_slots} open
+                              </Text>
+                            </HStack>
                           </HStack>
 
                           {project.summary && (
-                            <Text color="secondary" size="sm" maxLines={2}>
+                            <Text color="secondary" maxLines={2}>
                               {project.summary}
                             </Text>
                           )}
 
-                          {techStack.length > 0 && (
-                            <HStack gap={1.5} wrap="wrap">
-                              {techStack.map((tech) => (
-                                <Token key={tech} label={tech} size="sm" />
-                              ))}
-                            </HStack>
-                          )}
+                          <HStack gap={2} hAlign="between" vAlign="center" wrap="wrap">
+                            {techStack.length > 0 ? (
+                              <HStack gap={1.5} wrap="wrap">
+                                {techStack.map((tech) => (
+                                  <Token key={tech} label={tech} size="sm" />
+                                ))}
+                              </HStack>
+                            ) : (
+                              <Text type="supporting" color="disabled">
+                                Open build
+                              </Text>
+                            )}
+                            <Link href={`/projects/${project.slug}`} type="supporting">
+                              View build →
+                            </Link>
+                          </HStack>
                         </VStack>
                         {index < data.openProjects.length - 1 && <Divider />}
                       </VStack>
@@ -353,9 +384,9 @@ export default function Home() {
             </VStack>
           </Card>
 
-          <VStack gap={4} width="100%">
+          <VStack gap={5} width="100%">
             {isAdmin && (
-              <Card padding={5} width="100%">
+              <Card padding={6} width="100%">
                 <VStack gap={4}>
                   <VStack gap={1.5}>
                     <HStack gap={2} hAlign="between" vAlign="center">
@@ -372,7 +403,7 @@ export default function Home() {
                     {loading ? (
                       <Skeleton width="84%" height={16} radius={1} index={1} />
                     ) : (
-                      <Text color="secondary" size="sm">
+                      <Text color="secondary">
                         {data.pendingVerificationsCount === 0
                           ? 'All contributor applications have been reviewed.'
                           : data.pendingVerificationsCount === 1
@@ -395,7 +426,7 @@ export default function Home() {
               </Card>
             )}
 
-            <Card padding={5} width="100%">
+            <Card padding={6} width="100%">
               <VStack gap={3}>
                 <Heading level={3}>Quick actions</Heading>
                 <List hasDividers edge="flush">
@@ -414,6 +445,30 @@ export default function Home() {
                 </List>
               </VStack>
             </Card>
+
+            {profile && (
+              <Card padding={6} width="100%">
+                <VStack gap={3}>
+                  <HStack gap={2} hAlign="between" vAlign="center">
+                    <Heading level={3}>Contributor profile</Heading>
+                    {isVerified ? (
+                      <VerifiedBadge />
+                    ) : (
+                      <Badge variant="warning" label="Pending" />
+                    )}
+                  </HStack>
+                  <Text color="secondary">
+                    {profile.university
+                      ? `${profile.university}${profile.course ? ` · ${profile.course}` : ''}`
+                      : 'Complete your academic details and skills to stand out to project leads.'}
+                  </Text>
+                  <HStack gap={2} wrap="wrap">
+                    <Button label="View profile" variant="secondary" size="sm" href="/me" />
+                    <Button label="Account settings" variant="ghost" size="sm" href="/settings" />
+                  </HStack>
+                </VStack>
+              </Card>
+            )}
           </VStack>
         </Stack>
       </VStack>

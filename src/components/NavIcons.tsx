@@ -1,13 +1,30 @@
 const baseProps = {
-  width: 16,
-  height: 16,
+  width: 18,
+  height: 18,
   viewBox: '0 0 24 24',
   fill: 'none',
   stroke: 'currentColor',
-  strokeWidth: 1.6,
+  strokeWidth: 1.7,
   strokeLinecap: 'round' as const,
   strokeLinejoin: 'round' as const,
   'aria-hidden': true,
+}
+
+export function ChevronDownIcon() {
+  return (
+    <svg {...baseProps} width={14} height={14}>
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  )
+}
+
+export function ChevronsUpDownIcon() {
+  return (
+    <svg {...baseProps} width={15} height={15}>
+      <path d="m7 15 5 5 5-5" />
+      <path d="m7 9 5-5 5 5" />
+    </svg>
+  )
 }
 
 export function HomeIcon() {

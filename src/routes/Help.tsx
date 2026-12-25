@@ -27,7 +27,7 @@ const FAQ_ITEMS = [
 
 export default function Help() {
   return (
-    <Section maxWidth={840} variant="transparent" padding={0}>
+    <Section maxWidth={1160} variant="transparent" padding={0}>
       <VStack gap={6}>
         <VStack gap={1}>
           <Heading level={1}>Help</Heading>

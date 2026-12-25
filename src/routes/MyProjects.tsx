@@ -137,8 +137,8 @@ export default function MyProjects() {
   const validMemberships = memberships.filter((m) => unwrapSingle(m.projects) !== null)
 
   return (
-    <Section maxWidth={1080} variant="transparent" padding={0}>
-      <VStack gap={6}>
+    <Section maxWidth={1320} variant="transparent" padding={0}>
+      <VStack gap={8}>
         <HStack gap={4} hAlign="between" vAlign="end" wrap="wrap">
           <VStack gap={1}>
             <Heading level={1}>My projects</Heading>

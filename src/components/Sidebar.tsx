@@ -5,15 +5,17 @@ import { Badge } from '@astryxdesign/core/Badge'
 import { Button } from '@astryxdesign/core/Button'
 import { Link } from '@astryxdesign/core/Link'
 import { SideNav, SideNavItem, SideNavSection } from '@astryxdesign/core/SideNav'
-import { HStack, VStack } from '@astryxdesign/core/Stack'
+import { HStack, Stack, VStack } from '@astryxdesign/core/Stack'
 import { Text } from '@astryxdesign/core/Text'
-import { useAuth } from '../lib/authContext.ts'
+import { useAuth, type GlobalRole } from '../lib/authContext.ts'
 import { subscribeUnread } from '../lib/notificationsSync.ts'
 import { supabase } from '../lib/supabase.ts'
 import {
   AuditNavIcon,
   BellNavIcon,
   BriefcaseIcon,
+  ChevronDownIcon,
+  ChevronsUpDownIcon,
   HelpNavIcon,
   HomeIcon,
   LayersIcon,
@@ -27,13 +29,22 @@ import {
 
 const DISCORD_URL = 'https://discord.gg/decbricks'
 
+const ROLE_SUBTITLE: Record<GlobalRole, string> = {
+  contributor: 'Contributor Portal',
+  lead: 'Project Lead Portal',
+  exec_pm: 'Executive PM Portal',
+  admin: 'Admin Workspace',
+}
+
 export default function Sidebar() {
   const { profile, signOut } = useAuth()
   const location = useLocation()
   const [unreadCount, setUnreadCount] = useState(0)
+  const [collapsed, setCollapsed] = useState(false)
 
   const userId = profile?.id
   const role = profile?.global_role
+  const isVerified = profile?.status === 'active'
 
   useEffect(() => {
     if (!userId) return
@@ -67,137 +78,243 @@ export default function Sidebar() {
   const isSelected = (href: string) =>
     href === '/' ? location.pathname === '/' : location.pathname.startsWith(href)
 
-  const header = (
-    <HStack paddingInline={3} paddingBlock={3} vAlign="center">
+  // Discord-style server/workspace switcher header card (collapses cleanly to emblem tile).
+  const header = collapsed ? (
+    <HStack hAlign="center" paddingBlock={2}>
       <Link href="/" label="Decbricks home">
-        <img
-          src="/brand/decbricks-wordmark-white.svg"
-          alt="Decbricks"
-          width={118}
-          height={22}
-          className="h-5.5 w-auto"
-        />
+        <Stack className="discord-server-emblem">
+          <Text type="label" color="primary" weight="bold">
+            D
+          </Text>
+        </Stack>
       </Link>
     </HStack>
+  ) : (
+    <Stack paddingInline={2} paddingBlock={2} width="100%">
+      <Link href="/" label="Decbricks home" className="block w-full">
+        <HStack
+          gap={3}
+          vAlign="center"
+          hAlign="between"
+          padding={3}
+          width="100%"
+          className="discord-server-card"
+        >
+          <HStack gap={3} vAlign="center" className="min-w-0 flex-1">
+            <Stack className="discord-server-emblem">
+              <Text type="label" color="primary" weight="bold">
+                D
+              </Text>
+            </Stack>
+            <VStack gap={0} className="min-w-0 flex-1">
+              <HStack gap={1.5} vAlign="center">
+                <img
+                  src="/brand/decbricks-wordmark-white.svg"
+                  alt="Decbricks"
+                  width={94}
+                  height={18}
+                  className="h-4.5 w-auto"
+                />
+                {isVerified && (
+                  <Stack className="presence-dot" aria-label="Verified workspace member" />
+                )}
+              </HStack>
+              <Text type="supporting" color="disabled" maxLines={1}>
+                {role ? ROLE_SUBTITLE[role] : 'Contributor Portal'}
+              </Text>
+            </VStack>
+          </HStack>
+          <Text color="disabled">
+            <ChevronsUpDownIcon />
+          </Text>
+        </HStack>
+      </Link>
+    </Stack>
   )
 
-  const footer = (
-    <VStack gap={2} className="sidebar-user-card pt-3">
+  // Discord-style docked bottom user bar with avatar, presence dot, settings gear & logout.
+  const footer = collapsed ? (
+    <VStack gap={2} hAlign="center" paddingBlock={2}>
       {profile && (
-        <HStack gap={2} vAlign="center" hAlign="between" paddingInline={1}>
+        <Link href="/me" label="Your profile">
+          <Avatar
+            src={profile.avatar_url ?? undefined}
+            name={profile.full_name ?? profile.handle ?? 'Contributor'}
+            size="sm"
+          />
+        </Link>
+      )}
+      <Button
+        label="Sign out"
+        variant="ghost"
+        size="sm"
+        icon={<LogOutIcon />}
+        isIconOnly
+        onClick={() => void signOut()}
+      />
+    </VStack>
+  ) : (
+    <Stack paddingInline={2} paddingBlock={2} width="100%">
+      {profile && (
+        <HStack
+          gap={2}
+          vAlign="center"
+          hAlign="between"
+          padding={2}
+          width="100%"
+          className="discord-user-dock"
+        >
           <Link href="/me" label="Your profile" className="min-w-0 flex-1">
             <HStack gap={2} vAlign="center">
-              <Avatar
-                src={profile.avatar_url ?? undefined}
-                name={profile.full_name ?? profile.handle ?? 'Contributor'}
-                size="sm"
-              />
+              <Stack className="relative shrink-0">
+                <Avatar
+                  src={profile.avatar_url ?? undefined}
+                  name={profile.full_name ?? profile.handle ?? 'Contributor'}
+                  size="sm"
+                />
+              </Stack>
               <VStack gap={0} className="min-w-0 flex-1">
-                <Text type="label" color="primary" maxLines={1}>
-                  {profile.full_name ?? profile.handle ?? 'Contributor'}
-                </Text>
+                <HStack gap={1.5} vAlign="center">
+                  <Text type="label" color="primary" maxLines={1}>
+                    {profile.full_name ?? profile.handle ?? 'Contributor'}
+                  </Text>
+                  <Stack
+                    className={isVerified ? 'presence-dot' : 'presence-dot presence-dot-pending'}
+                  />
+                </HStack>
                 <Text type="supporting" color="disabled" maxLines={1}>
                   @{profile.handle ?? 'member'}
                 </Text>
               </VStack>
             </HStack>
           </Link>
-          <Button
-            label="Sign out"
-            variant="ghost"
-            size="sm"
-            icon={<LogOutIcon />}
-            isIconOnly
-            onClick={() => void signOut()}
-          />
+          <HStack gap={0.5} vAlign="center">
+            <Button
+              label="Settings"
+              variant="ghost"
+              size="sm"
+              href="/settings"
+              icon={<SlidersIcon />}
+              isIconOnly
+            />
+            <Button
+              label="Sign out"
+              variant="ghost"
+              size="sm"
+              icon={<LogOutIcon />}
+              isIconOnly
+              onClick={() => void signOut()}
+            />
+          </HStack>
         </HStack>
       )}
-    </VStack>
+    </Stack>
   )
 
   return (
-    <SideNav header={header} footer={footer}>
-      <SideNavSection title="Workspace">
+    <SideNav
+      header={header}
+      footer={footer}
+      collapsible={{
+        isCollapsed: collapsed,
+        onCollapsedChange: setCollapsed,
+        hasButton: true,
+        buttonLabel: collapsed ? 'Expand sidebar' : 'Collapse sidebar',
+      }}
+    >
+      <SideNavSection title="General" endContent={<ChevronDownIcon />}>
         <SideNavItem
-          label="Home"
+          label="Overview"
           href="/"
+          size="lg"
           icon={<HomeIcon />}
           isSelected={isSelected('/')}
         />
         <SideNavItem
           label="Projects"
           href="/projects"
+          size="lg"
           icon={<LayersIcon />}
           isSelected={isSelected('/projects')}
         />
         <SideNavItem
           label="My Projects"
           href="/my-projects"
+          size="lg"
           icon={<BriefcaseIcon />}
           isSelected={isSelected('/my-projects')}
         />
       </SideNavSection>
 
-      <SideNavSection title="Community">
+      <SideNavSection title="Community" endContent={<ChevronDownIcon />}>
         <SideNavItem
           label="Contributors"
           href="/contributors"
+          size="lg"
           icon={<UsersNavIcon />}
           isSelected={isSelected('/contributors')}
         />
         <SideNavItem
           label="Notifications"
           href="/notifications"
+          size="lg"
           icon={<BellNavIcon />}
           isSelected={isSelected('/notifications')}
           endContent={unreadCount > 0 ? <Badge variant="info" label={unreadCount} /> : undefined}
         />
         <SideNavItem
           label="Discord"
+          size="lg"
           icon={<MessageSquareIcon />}
           onClick={() => window.open(DISCORD_URL, '_blank', 'noopener,noreferrer')}
           endContent={<Text type="supporting" color="disabled">↗</Text>}
         />
       </SideNavSection>
 
-      <SideNavSection title="Your Space">
+      <SideNavSection title="Account" endContent={<ChevronDownIcon />}>
         <SideNavItem
           label="Profile"
           href="/me"
+          size="lg"
           icon={<UserNavIcon />}
           isSelected={isSelected('/me')}
         />
         <SideNavItem
           label="Settings"
           href="/settings"
+          size="lg"
           icon={<SlidersIcon />}
           isSelected={isSelected('/settings')}
         />
         <SideNavItem
           label="Help"
           href="/help"
+          size="lg"
           icon={<HelpNavIcon />}
           isSelected={isSelected('/help')}
         />
       </SideNavSection>
 
       {role === 'admin' && (
-        <SideNavSection title="Admin">
+        <SideNavSection title="Administration" endContent={<ChevronDownIcon />}>
           <SideNavItem
             label="Users"
             href="/admin/users"
+            size="lg"
             icon={<ShieldNavIcon />}
             isSelected={isSelected('/admin/users')}
           />
           <SideNavItem
             label="Admin Projects"
             href="/admin/projects"
+            size="lg"
             icon={<LayersIcon />}
             isSelected={isSelected('/admin/projects')}
           />
           <SideNavItem
             label="Audit Log"
             href="/admin/audit"
+            size="lg"
             icon={<AuditNavIcon />}
             isSelected={isSelected('/admin/audit')}
           />
@@ -205,10 +322,11 @@ export default function Sidebar() {
       )}
 
       {role === 'exec_pm' && (
-        <SideNavSection title="Staff">
+        <SideNavSection title="Staff" endContent={<ChevronDownIcon />}>
           <SideNavItem
             label="Manage Projects"
             href="/admin/projects"
+            size="lg"
             icon={<LayersIcon />}
             isSelected={isSelected('/admin/projects')}
           />

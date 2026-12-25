@@ -83,16 +83,24 @@ test.describe('UI Craft: Skeletons, Optimistic UI, Zero-CLS, Responsive Overflow
 
       // 2. Skeleton loader test: delay projects fetch by 500ms, verify zero raw "Loading" text
       let delayedProjects = false
+      let projectsDone!: () => void
+      const projectsSettled = new Promise<void>((resolve) => {
+        projectsDone = resolve
+      })
       await page.route('**/rest/v1/projects*', async (route) => {
         if (!delayedProjects && route.request().method() === 'GET') {
           delayedProjects = true
           await new Promise((r) => setTimeout(r, 500))
+          await route.continue()
+          projectsDone()
+          return
         }
         await route.continue()
       })
       await page.goto('/projects')
       await expect(page.getByText(/Loading projects/i)).toHaveCount(0)
       await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible({ timeout: 10_000 })
+      await projectsSettled
       await page.unroute('**/rest/v1/projects*')
 
       // 3. Optimistic UI test: delay PATCH notifications by 700ms, assert UI updates in <250ms
