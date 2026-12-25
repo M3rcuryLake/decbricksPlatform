@@ -25,8 +25,8 @@ Scope: Full-stack security audit (Vite + React + React Router + TypeScript front
 | --- | --- | --- | --- |
 | 1.1 `VITE_*` & frontend bundle secret leak check | PASS | `src/lib/supabase.ts:3-4`, `src/components/ui/Turnstile.tsx:20`, `dist/` (only `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_TURNSTILE_SITE_KEY`) | Info |
 | 1.2 `.env.example` public/backend labeling | FIXED | `.env.example:1-16` (`VITE_*` vars marked `PUBLIC`; backend-only vars including `ALLOWED_ORIGINS` and `SUPABASE_AUTH_EXTERNAL_*` documented) | Low |
-| 1.3 Live `RESEND_API_KEY` exposed in chat transcript (gitignored locally) | FAIL (Ask to rotate) | `supabase/.env.local:1`, `mcp_config.json`, `opencode.json` (gitignored, not in `dist/`, but value `re_2pm5igxf_...` shared in chat logs — must be rotated) | **High** |
-| 2.1 Password hashing uses bcrypt (cost 10) via GoTrue instead of Argon2id | FAIL (Ask before auth migration) | `supabase/config.jsonc:199-290` (Supabase Auth GoTrue uses bcrypt with unique salt & constant-time compare; Argon2id requires replacing GoTrue password auth) | **High** |
+| 1.3 Live `RESEND_API_KEY` exposed in chat transcript (gitignored locally) | PENDING OWNER ROTATION | `supabase/.env.local:1`, `mcp_config.json`, `opencode.json` (owner confirmed manual rotation in Resend dashboard) | **High** |
+| 2.1 Password hashing uses bcrypt (cost 10) via GoTrue instead of Argon2id | ACCEPTED RISK | `supabase/config.jsonc:199-290` (owner approved staying on managed Supabase GoTrue bcrypt with unique salt & constant-time compare) | **High** |
 | 2.2 Weak backend password policy & unauthenticated password change | FIXED | `supabase/config.jsonc:229-232,263-268` (hardened to `minimum_password_length: 8`, `password_requirements: "letters_digits"`, `secure_password_change: true`, `max_frequency: "60s"`) | **High** |
 | 2.3 Password reset token hashing, single-use, expiry | PASS | `supabase/config.jsonc:272` (`otp_expiry: 3600`, GoTrue hashed single-use recovery tokens), `src/pages/auth/Reset.tsx:72-80` | Info |
 | 3.1 IDOR / cross-project authz bypass in `send-email` | FIXED | `supabase/functions/send-email/index.ts:173-194` (enforces `isAdmin` or `lead`/`exec_pm` membership on `notification.payload.project_id`) | **High** |
@@ -41,8 +41,8 @@ Scope: Full-stack security audit (Vite + React + React Router + TypeScript front
 | 5.1 `auth-sign-in` missing per-IP limit, per-account lockout/backoff, `Retry-After`, and trusts spoofable `X-Forwarded-For` | FIXED | `supabase/functions/_shared/auth.ts:7-23,83-116`, `supabase/functions/auth-sign-in/index.ts:59-72`, `supabase/migrations/20261225180000_security_hardening.sql:5-63`, `src/pages/auth/Login.tsx:130` (trusted proxy IP order, 4 windows incl. 1h account lockout, `429` + `Retry-After`, dev-only fallback) | **High** |
 | 5.2 Missing backend rate limits on `send-email`, `sign-resume-url`, `export-my-data`, `delete-my-account` | FIXED | `supabase/functions/{send-email,sign-resume-url,export-my-data,delete-my-account}/index.ts` (per-user + per-IP DB rate limits returning `429` + `Retry-After`) | **High** |
 | 5.3 GoTrue email send frequency too permissive (`1s`) | FIXED | `supabase/config.jsonc:268` (`auth.email.max_frequency` raised to `"60s"`) | Medium |
-| 6.1 Session tokens stored in `localStorage` instead of `HttpOnly`/`Secure`/`SameSite` cookies | FAIL (Ask before session model change) | `src/lib/supabase.ts:12` (`@supabase/supabase-js` default `localStorage` persistence; moving to `HttpOnly` cookies requires a BFF/auth proxy + CSRF tokens) | **High** |
-| 6.2 OAuth / password recovery defaults to `implicit` flow instead of PKCE | FAIL (Ask before auth model change) | `src/lib/supabase.ts:12` (`flowType` omitted, defaults to `'implicit'` in `@supabase/auth-js`) | **High** |
+| 6.1 Session tokens stored in `localStorage` instead of `HttpOnly`/`Secure`/`SameSite` cookies | ACCEPTED RISK | `src/lib/supabase.ts:12` (owner approved keeping Supabase SPA `localStorage` session model; mitigated by strict CSP & zero `dangerouslySetInnerHTML`) | **High** |
+| 6.2 OAuth / password recovery defaults to `implicit` flow instead of PKCE | ACCEPTED RISK | `src/lib/supabase.ts:12` (owner approved keeping existing Supabase SPA auth flow as-is) | **High** |
 | 6.3 Wildcard CORS `Access-Control-Allow-Origin: *` on all Edge Functions | FIXED | `supabase/functions/_shared/cors.ts:1-86` (explicit allowlist from `APP_URL`/`ALLOWED_ORIGINS`, `403` on disallowed preflight, `Vary: Origin`) | **High** |
 | 6.4 Refresh token rotation & logout/password-reset session invalidation | PASS | `supabase/config.jsonc:220-226`, `src/lib/auth.tsx:51-53`, `src/pages/auth/Reset.tsx:80` | Info |
 | 7.1 Missing `Content-Security-Policy` (`frame-ancestors 'none'`) & HSTS headers | FIXED | `vercel.json:11-15`, `supabase/functions/_shared/cors.ts:44-49` (added HSTS + strict CSP with `frame-ancestors 'none'` on Vercel and API security headers on Edge Functions) | **High** |
@@ -58,11 +58,11 @@ Scope: Full-stack security audit (Vite + React + React Router + TypeScript front
 
 - **`RESEND_API_KEY`** (`re_2pm5igxf_...`): Not committed to git and not present in `dist/`, but was pasted in plaintext in prior chat messages and stored in local gitignored files (`supabase/.env.local`, `mcp_config.json`, `opencode.json`, `~/.gemini/config/mcp_config.json`). Rotate in the Resend dashboard and update local configs + Supabase Edge Function secrets.
 
-## Changes Requiring User Approval Before Proceeding (Stopped to Ask)
+## Owner Decisions Recorded (2026-12-25)
 
-1. **Key rotation:** Rotating `RESEND_API_KEY` (and verifying Google/GitHub OAuth secrets in production).
-2. **Password hashing migration (Item 2.1):** Supabase Auth (GoTrue) uses bcrypt (cost 10). Moving to Argon2id requires replacing Supabase GoTrue password auth with a custom backend/auth service and migrating existing password hashes on login.
-3. **Auth & session storage model change (Items 6.1 & 6.2):** Moving JWT/refresh tokens out of `localStorage` into `HttpOnly; Secure; SameSite=Lax` cookies (plus CSRF protection) requires adding a same-origin BFF/server proxy in front of Supabase, and switching `createClient` to `flowType: 'pkce'` changes OAuth/recovery callback handling.
+1. **Key rotation (`RESEND_API_KEY`):** Owner rotating manually in Resend dashboard.
+2. **Password hashing (Item 2.1):** Accepted — keep managed Supabase Auth (GoTrue) bcrypt (cost 10).
+3. **Auth & session model (Items 6.1 & 6.2):** Accepted — keep existing Supabase SPA session model as-is.
 
 ---
 
