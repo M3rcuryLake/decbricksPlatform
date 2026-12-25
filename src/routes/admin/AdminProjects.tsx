@@ -5,14 +5,18 @@ import { Button } from '@astryxdesign/core/Button'
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog'
 import { EmptyState } from '@astryxdesign/core/EmptyState'
 import { Heading } from '@astryxdesign/core/Heading'
+import { List, ListItem } from '@astryxdesign/core/List'
 import { Section } from '@astryxdesign/core/Section'
 import { Selector } from '@astryxdesign/core/Selector'
-import { HStack, VStack } from '@astryxdesign/core/Stack'
+import { HStack, Stack, VStack } from '@astryxdesign/core/Stack'
 import { Table } from '@astryxdesign/core/Table'
 import { Text } from '@astryxdesign/core/Text'
 import { TextArea } from '@astryxdesign/core/TextArea'
 import { TextInput } from '@astryxdesign/core/TextInput'
+import { useToast } from '@astryxdesign/core/Toast'
 import { Token } from '@astryxdesign/core/Token'
+import { FolderIcon } from '../../components/EmptyIcons.tsx'
+import { TableSkeleton } from '../../components/Skeletons.tsx'
 import { useAuth } from '../../lib/authContext.ts'
 import { supabase } from '../../lib/supabase.ts'
 
@@ -105,13 +109,13 @@ function formatContributorLabel(c: { full_name: string | null; handle: string | 
 
 export default function AdminProjects() {
   const { profile } = useAuth()
+  const showToast = useToast()
 
   const [projects, setProjects] = useState<ProjectRow[]>([])
   const [teamByProject, setTeamByProject] = useState<Record<string, TeamMemberRow[]>>({})
   const [contributors, setContributors] = useState<ContributorOption[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [success, setSuccess] = useState<string | null>(null)
 
   // New project dialog state
   const [createOpen, setCreateOpen] = useState(false)
@@ -250,6 +254,11 @@ export default function AdminProjects() {
     setCreateError(null)
   }
 
+  function openCreateDialog() {
+    resetCreateForm()
+    setCreateOpen(true)
+  }
+
   function handleTitleChange(val: string) {
     setNewTitle(val)
     if (!slugTouched) {
@@ -290,13 +299,18 @@ export default function AdminProjects() {
 
       if (rpcErr) {
         setCreateError(rpcErr.message)
+        showToast({ body: rpcErr.message, type: 'error', uniqueID: 'admin-project-err' })
         return
       }
 
       setCreateOpen(false)
       resetCreateForm()
-      setSuccess(`Created project "${trimmedTitle}".`)
+      showToast({ body: `Created project "${trimmedTitle}".`, uniqueID: 'admin-project-ok' })
       await loadProjectsAndTeam()
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Could not create project.'
+      setCreateError(message)
+      showToast({ body: message, type: 'error', uniqueID: 'admin-project-err' })
     } finally {
       setCreating(false)
     }
@@ -362,6 +376,7 @@ export default function AdminProjects() {
 
       if (updateErr) {
         setEditError(updateErr.message)
+        showToast({ body: updateErr.message, type: 'error', uniqueID: 'admin-project-err' })
         return
       }
 
@@ -378,6 +393,7 @@ export default function AdminProjects() {
           .eq('role', 'lead')
         if (delLeadErr) {
           setEditError(delLeadErr.message)
+          showToast({ body: delLeadErr.message, type: 'error', uniqueID: 'admin-project-err' })
           return
         }
       }
@@ -391,6 +407,7 @@ export default function AdminProjects() {
           .eq('role', 'exec_pm')
         if (delEpmErr) {
           setEditError(delEpmErr.message)
+          showToast({ body: delEpmErr.message, type: 'error', uniqueID: 'admin-project-err' })
           return
         }
       }
@@ -404,6 +421,7 @@ export default function AdminProjects() {
           )
         if (upsertLeadErr) {
           setEditError(upsertLeadErr.message)
+          showToast({ body: upsertLeadErr.message, type: 'error', uniqueID: 'admin-project-err' })
           return
         }
       }
@@ -417,13 +435,18 @@ export default function AdminProjects() {
           )
         if (upsertEpmErr) {
           setEditError(upsertEpmErr.message)
+          showToast({ body: upsertEpmErr.message, type: 'error', uniqueID: 'admin-project-err' })
           return
         }
       }
 
       setEditProject(null)
-      setSuccess(`Updated project "${trimmedTitle}".`)
+      showToast({ body: `Updated project "${trimmedTitle}".`, uniqueID: 'admin-project-ok' })
       await loadProjectsAndTeam()
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Could not update project.'
+      setEditError(message)
+      showToast({ body: message, type: 'error', uniqueID: 'admin-project-err' })
     } finally {
       setSavingEdit(false)
     }
@@ -465,11 +488,19 @@ export default function AdminProjects() {
       })
       if (rpcErr) {
         setBriefError(rpcErr.message)
+        showToast({ body: rpcErr.message, type: 'error', uniqueID: 'admin-brief-err' })
         return
       }
       const savedTitle = briefProject.title
       closeBriefDialog()
-      setSuccess(`Saved confidential brief for "${savedTitle}".`)
+      showToast({
+        body: `Saved confidential brief for "${savedTitle}".`,
+        uniqueID: 'admin-brief-ok',
+      })
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Could not save brief.'
+      setBriefError(message)
+      showToast({ body: message, type: 'error', uniqueID: 'admin-brief-err' })
     } finally {
       setBriefSaving(false)
     }
@@ -592,6 +623,16 @@ export default function AdminProjects() {
     ? (teamByProject[editProject.id] ?? []).filter((m) => m.role === 'member').length
     : 0
 
+  const emptyState = (
+    <EmptyState
+      icon={<FolderIcon />}
+      title="No projects yet"
+      description="Create a project to start assigning a Lead, EPM, and contributors."
+      actions={<Button label="New project" variant="primary" onClick={openCreateDialog} />}
+      isCompact
+    />
+  )
+
   return (
     <Section maxWidth={1280} variant="transparent" padding={0}>
       <VStack gap={6}>
@@ -603,44 +644,85 @@ export default function AdminProjects() {
               confidential briefs.
             </Text>
           </VStack>
-          <Button
-            label="New project"
-            variant="primary"
-            onClick={() => {
-              resetCreateForm()
-              setCreateOpen(true)
-            }}
-          />
+          <Button label="New project" variant="primary" onClick={openCreateDialog} />
         </HStack>
 
         {error && (
           <Banner status="error" title={error} isDismissable onDismiss={() => setError(null)} />
         )}
-        {success && (
-          <Banner
-            status="success"
-            title={success}
-            isDismissable
-            onDismiss={() => setSuccess(null)}
-          />
-        )}
 
         {loading ? (
-          <Text color="secondary">Loading projects…</Text>
+          <TableSkeleton rows={5} />
         ) : (
-          <Table
-            data={projects}
-            columns={columns}
-            idKey="id"
-            hasHover
-            emptyState={
-              <EmptyState
-                title="No projects yet"
-                description="Create a project to start assigning a Lead, EPM, and contributors."
-                isCompact
+          <>
+            <Stack className="hidden md:flex" width="100%">
+              <Table
+                data={projects}
+                columns={columns}
+                idKey="id"
+                hasHover
+                emptyState={emptyState}
               />
-            }
-          />
+            </Stack>
+
+            <Stack className="flex md:hidden" width="100%">
+              {projects.length === 0 ? (
+                <Section padding={5}>{emptyState}</Section>
+              ) : (
+                <Section padding={3}>
+                  <List hasDividers edge="flush">
+                    {projects.map((project) => {
+                      const team = teamByProject[project.id] ?? []
+                      const memberCount = team.filter((m) => m.role === 'member').length
+
+                      return (
+                        <ListItem
+                          key={project.id}
+                          itemKey={project.id}
+                          align="start"
+                          label={
+                            <HStack gap={2} hAlign="between" vAlign="start" wrap="wrap">
+                              <VStack gap={0.5}>
+                                <Text weight="medium">{project.title}</Text>
+                                <Text type="code" color="secondary" className="break-all">
+                                  /{project.slug}
+                                </Text>
+                              </VStack>
+                              <Badge
+                                variant={STATUS_VARIANTS[project.status]}
+                                label={STATUS_LABELS[project.status]}
+                              />
+                            </HStack>
+                          }
+                          description={
+                            <VStack gap={2} width="100%">
+                              <Text type="supporting" color="secondary" hasTabularNumbers>
+                                Slots: {memberCount} / {project.member_slots}
+                              </Text>
+                              <HStack gap={2} wrap="wrap">
+                                <Button
+                                  label="Edit"
+                                  size="sm"
+                                  variant="secondary"
+                                  onClick={() => openEditDialog(project)}
+                                />
+                                <Button
+                                  label="Edit brief"
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => void openBriefDialog(project)}
+                                />
+                              </HStack>
+                            </VStack>
+                          }
+                        />
+                      )
+                    })}
+                  </List>
+                </Section>
+              )}
+            </Stack>
+          </>
         )}
       </VStack>
 

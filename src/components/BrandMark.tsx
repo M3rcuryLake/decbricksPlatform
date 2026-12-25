@@ -1,9 +1,11 @@
-export function BrandMark({ className = 'h-6 w-auto' }: { className?: string }) {
+export function BrandMark() {
   return (
     <img
       src="/brand/decbricks-wordmark-white.svg"
       alt="Decbricks"
-      className={className}
+      width={124}
+      height={24}
+      className="h-6 w-auto"
     />
   )
 }

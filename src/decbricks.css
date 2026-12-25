@@ -113,6 +113,9 @@
     --radius-element: 12px;
     --radius-container: 16px;
     --radius-page: 28px;
+    --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-entrance: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-move: cubic-bezier(0.22, 1, 0.36, 1);
     --color-text-info: light-dark(#0064E0, #247AF8);
     --color-on-error: light-dark(#FFFFFF, #000000);
     --color-text-success: light-dark(#0D8626, #239233);
@@ -133,6 +136,51 @@
 
   :scope {
     font-family: var(--font-family-body);
+  }
+
+  .astryx-button {
+    border-radius: 12px;
+    font-weight: 500;
+    --_button-radius: 12px;
+  }
+
+  .astryx-button[data-variant="primary"] {
+    background-color: light-dark(#242424, #ebebeb);
+    color: light-dark(#ffffff, #171717);
+  }
+
+  .astryx-button[data-variant="secondary"] {
+    background-color: light-dark(#ffffff, rgba(255, 255, 255, 0.05));
+    border-width: 1px;
+    border-style: solid;
+    border-color: light-dark(rgba(15, 23, 42, 0.14), rgba(255, 255, 255, 0.14));
+  }
+
+  .astryx-card[data-variant="default"] {
+    border-width: 1px;
+    border-style: solid;
+    border-color: light-dark(rgba(15, 23, 42, 0.08), rgba(255, 255, 255, 0.08));
+  }
+
+  .astryx-text-input {
+    background-color: light-dark(#eff1f5, #121214);
+    border-color: light-dark(rgba(15, 23, 42, 0.12), rgba(255, 255, 255, 0.1));
+  }
+
+  .astryx-side-nav {
+    background-color: light-dark(#f8f9fb, #0f0f0f);
+    border-right-width: 1px;
+    border-right-style: solid;
+    border-right-color: light-dark(rgba(15, 23, 42, 0.08), rgba(255, 255, 255, 0.08));
+  }
+
+  .astryx-side-nav-item[data-selected="selected"] {
+    background-color: light-dark(rgba(29, 78, 216, 0.08), #1f2026);
+    box-shadow: inset 2px 0 0 light-dark(#1d4ed8, #3b82f6);
+  }
+
+  .astryx-table-header-cell {
+    background-color: light-dark(#f2f4f8, #1a1a1d);
   }
 }
 }

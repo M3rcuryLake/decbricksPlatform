@@ -5,12 +5,16 @@ import { Button } from '@astryxdesign/core/Button'
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog'
 import { EmptyState } from '@astryxdesign/core/EmptyState'
 import { Heading } from '@astryxdesign/core/Heading'
+import { List, ListItem } from '@astryxdesign/core/List'
 import { Section } from '@astryxdesign/core/Section'
 import { Selector } from '@astryxdesign/core/Selector'
-import { HStack, VStack } from '@astryxdesign/core/Stack'
+import { HStack, Stack, VStack } from '@astryxdesign/core/Stack'
 import { Table } from '@astryxdesign/core/Table'
 import { Text } from '@astryxdesign/core/Text'
 import { TextInput } from '@astryxdesign/core/TextInput'
+import { useToast } from '@astryxdesign/core/Toast'
+import { UsersIcon } from '../components/EmptyIcons.tsx'
+import { TableSkeleton } from '../components/Skeletons.tsx'
 import { validStatusTransitions } from '../lib/adminTransitions.ts'
 import { useAuth, type GlobalRole } from '../lib/authContext.ts'
 import type { AccountStatus } from '../lib/statusRouting.ts'
@@ -65,11 +69,11 @@ const ROLE_OPTIONS: Array<{ value: GlobalRole; label: string }> = [
 
 export default function AdminUsers() {
   const { profile } = useAuth()
+  const showToast = useToast()
 
   const [users, setUsers] = useState<ProfileRow[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [success, setSuccess] = useState<string | null>(null)
   const [confirmTarget, setConfirmTarget] = useState<ConfirmStatusTarget | null>(null)
   const [reason, setReason] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -101,9 +105,12 @@ export default function AdminUsers() {
     newStatus: AccountStatus,
     statusReason: string | null,
   ) {
+    const previousUsers = users
     setError(null)
-    setSuccess(null)
     setBusyId(targetUser.id)
+    setUsers((prev) =>
+      prev.map((u) => (u.id === targetUser.id ? { ...u, status: newStatus } : u)),
+    )
     try {
       const { data: notificationId, error: rpcError } = await supabase.rpc('admin_set_status', {
         target_user: targetUser.id,
@@ -111,16 +118,15 @@ export default function AdminUsers() {
         reason: statusReason,
       })
       if (rpcError) {
-        setError(rpcError.message)
+        setUsers(previousUsers)
+        showToast({ body: rpcError.message, type: 'error', uniqueID: 'admin-user-err' })
         return
       }
 
-      setUsers((prev) =>
-        prev.map((u) => (u.id === targetUser.id ? { ...u, status: newStatus } : u)),
-      )
-      setSuccess(
-        `Updated ${targetUser.handle ? `@${targetUser.handle}` : targetUser.full_name ?? 'user'} to ${STATUS_LABELS[newStatus]}.`,
-      )
+      showToast({
+        body: `Updated ${targetUser.handle ? `@${targetUser.handle}` : targetUser.full_name ?? 'user'} to ${STATUS_LABELS[newStatus]}.`,
+        uniqueID: 'admin-user-ok',
+      })
 
       if (typeof notificationId === 'string' && notificationId.length > 0) {
         try {
@@ -131,6 +137,13 @@ export default function AdminUsers() {
           // Best-effort email notification; status change already committed.
         }
       }
+    } catch (err) {
+      setUsers(previousUsers)
+      showToast({
+        body: err instanceof Error ? err.message : 'Could not update account status.',
+        type: 'error',
+        uniqueID: 'admin-user-err',
+      })
     } finally {
       setBusyId(null)
     }
@@ -138,24 +151,33 @@ export default function AdminUsers() {
 
   async function changeRole(targetUser: ProfileRow, newRole: GlobalRole) {
     if (newRole === targetUser.global_role) return
+    const previousUsers = users
     setError(null)
-    setSuccess(null)
     setBusyId(targetUser.id)
+    setUsers((prev) =>
+      prev.map((u) => (u.id === targetUser.id ? { ...u, global_role: newRole } : u)),
+    )
     try {
       const { error: rpcError } = await supabase.rpc('admin_set_role', {
         target_user: targetUser.id,
         new_role: newRole,
       })
       if (rpcError) {
-        setError(rpcError.message)
+        setUsers(previousUsers)
+        showToast({ body: rpcError.message, type: 'error', uniqueID: 'admin-user-err' })
         return
       }
-      setUsers((prev) =>
-        prev.map((u) => (u.id === targetUser.id ? { ...u, global_role: newRole } : u)),
-      )
-      setSuccess(
-        `Changed role of ${targetUser.handle ? `@${targetUser.handle}` : targetUser.full_name ?? 'user'} to ${ROLE_LABELS[newRole]}.`,
-      )
+      showToast({
+        body: `Changed role of ${targetUser.handle ? `@${targetUser.handle}` : targetUser.full_name ?? 'user'} to ${ROLE_LABELS[newRole]}.`,
+        uniqueID: 'admin-user-ok',
+      })
+    } catch (err) {
+      setUsers(previousUsers)
+      showToast({
+        body: err instanceof Error ? err.message : 'Could not change role.',
+        type: 'error',
+        uniqueID: 'admin-user-err',
+      })
     } finally {
       setBusyId(null)
     }
@@ -295,6 +317,15 @@ export default function AdminUsers() {
   const confirmNeedsReason =
     confirmTarget?.newStatus === 'rejected' || confirmTarget?.newStatus === 'suspended'
 
+  const emptyState = (
+    <EmptyState
+      icon={<UsersIcon />}
+      title="No users found"
+      description="Contributor accounts will appear here after sign-up."
+      isCompact
+    />
+  )
+
   return (
     <Section maxWidth={1280} variant="transparent" padding={0}>
       <VStack gap={6}>
@@ -313,31 +344,118 @@ export default function AdminUsers() {
             onDismiss={() => setError(null)}
           />
         )}
-        {success && (
-          <Banner
-            status="success"
-            title={success}
-            isDismissable
-            onDismiss={() => setSuccess(null)}
-          />
-        )}
 
         {loading ? (
-          <Text color="secondary">Loading users…</Text>
+          <TableSkeleton rows={6} />
         ) : (
-          <Table
-            data={users}
-            columns={columns}
-            idKey="id"
-            hasHover
-            emptyState={
-              <EmptyState
-                title="No users found"
-                description="Contributor accounts will appear here after sign-up."
-                isCompact
+          <>
+            <Stack className="hidden md:flex" width="100%">
+              <Table
+                data={users}
+                columns={columns}
+                idKey="id"
+                hasHover
+                emptyState={emptyState}
               />
-            }
-          />
+            </Stack>
+
+            <Stack className="flex md:hidden" width="100%">
+              {users.length === 0 ? (
+                <Section padding={5}>{emptyState}</Section>
+              ) : (
+                <Section padding={3}>
+                  <List hasDividers edge="flush">
+                    {users.map((user) => {
+                      const transitions = validStatusTransitions(user.status)
+                      const isSelf = user.id === profile?.id
+                      const statusOptions = [
+                        { value: user.status, label: STATUS_LABELS[user.status] },
+                        ...transitions.map((next) => ({
+                          value: next,
+                          label: STATUS_LABELS[next],
+                        })),
+                      ]
+                      const academicSummary = [
+                        user.university,
+                        user.course,
+                        user.year ? `Year ${user.year}` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')
+
+                      return (
+                        <ListItem
+                          key={user.id}
+                          itemKey={user.id}
+                          align="start"
+                          label={
+                            <HStack gap={2} hAlign="between" vAlign="start" wrap="wrap">
+                              <VStack gap={0.5}>
+                                <Text weight="medium">{user.full_name ?? 'Unnamed'}</Text>
+                                <Text type="code" color="secondary" className="break-all">
+                                  {user.handle ? `@${user.handle}` : '—'}
+                                </Text>
+                              </VStack>
+                              <HStack gap={1.5} wrap="wrap">
+                                <Badge
+                                  variant={STATUS_VARIANTS[user.status]}
+                                  label={STATUS_LABELS[user.status]}
+                                />
+                                <Badge
+                                  variant="neutral"
+                                  label={ROLE_LABELS[user.global_role]}
+                                />
+                              </HStack>
+                            </HStack>
+                          }
+                          description={
+                            <VStack gap={2} width="100%">
+                              {academicSummary && (
+                                <Text type="supporting" color="secondary">
+                                  {academicSummary}
+                                </Text>
+                              )}
+                              <Selector
+                                label="Status"
+                                size="sm"
+                                width="100%"
+                                value={user.status}
+                                options={statusOptions}
+                                isDisabled={
+                                  transitions.length === 0 || isSelf || busyId === user.id
+                                }
+                                onChange={(val) => handleStatusSelect(user, val)}
+                              />
+                              <Selector
+                                label="Role"
+                                size="sm"
+                                width="100%"
+                                value={user.global_role}
+                                options={ROLE_OPTIONS}
+                                isDisabled={isSelf || busyId === user.id}
+                                onChange={(val) => {
+                                  if (val) void changeRole(user, val as GlobalRole)
+                                }}
+                              />
+                              <HStack hAlign="start">
+                                <Button
+                                  label="View resume"
+                                  size="sm"
+                                  variant="ghost"
+                                  isLoading={resumeLoadingId === user.id}
+                                  onClick={() => void handleViewResume(user)}
+                                />
+                              </HStack>
+                            </VStack>
+                          }
+                        />
+                      )
+                    })}
+                  </List>
+                </Section>
+              )}
+            </Stack>
+          </>
         )}
       </VStack>
 

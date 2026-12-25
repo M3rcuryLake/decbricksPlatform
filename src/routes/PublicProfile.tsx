@@ -3,8 +3,10 @@ import { useParams } from 'react-router'
 import { Avatar } from '@astryxdesign/core/Avatar'
 import { Badge } from '@astryxdesign/core/Badge'
 import { Banner } from '@astryxdesign/core/Banner'
+import { Button } from '@astryxdesign/core/Button'
 import { Card } from '@astryxdesign/core/Card'
 import { Divider } from '@astryxdesign/core/Divider'
+import { EmptyState } from '@astryxdesign/core/EmptyState'
 import { Grid } from '@astryxdesign/core/Grid'
 import { Heading } from '@astryxdesign/core/Heading'
 import { Link } from '@astryxdesign/core/Link'
@@ -12,6 +14,8 @@ import { Section } from '@astryxdesign/core/Section'
 import { HStack, VStack } from '@astryxdesign/core/Stack'
 import { Text } from '@astryxdesign/core/Text'
 import { Token } from '@astryxdesign/core/Token'
+import { SearchIcon } from '../components/EmptyIcons.tsx'
+import { DetailPageSkeleton } from '../components/Skeletons.tsx'
 import { VerifiedBadge } from '../components/VerifiedBadge.tsx'
 import type { GlobalRole } from '../lib/authContext.ts'
 import { supabase } from '../lib/supabase.ts'
@@ -47,15 +51,13 @@ function NotFoundCard() {
   return (
     <Section maxWidth={640} variant="transparent" padding={0}>
       <Card padding={6}>
-        <VStack gap={3}>
-          <Heading level={1}>Profile not found</Heading>
-          <Text color="secondary">
-            This contributor profile could not be found or is not listed in the directory.
-          </Text>
-          <HStack gap={2}>
-            <Link href="/contributors">Back to contributors</Link>
-          </HStack>
-        </VStack>
+        <EmptyState
+          icon={<SearchIcon />}
+          headingLevel={1}
+          title="Profile not found"
+          description="This contributor profile does not exist or is not listed in the directory."
+          actions={<Button label="Back to contributors" variant="secondary" href="/contributors" />}
+        />
       </Card>
     </Section>
   )
@@ -109,11 +111,7 @@ export default function PublicProfile() {
   const error = loading ? null : state.error
 
   if (loading) {
-    return (
-      <Section maxWidth={960} variant="transparent" padding={0}>
-        <Text color="secondary">Loading profile…</Text>
-      </Section>
-    )
+    return <DetailPageSkeleton />
   }
 
   if (error) {

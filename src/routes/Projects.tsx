@@ -15,6 +15,8 @@ import { Switch } from '@astryxdesign/core/Switch'
 import { Text } from '@astryxdesign/core/Text'
 import { TextInput } from '@astryxdesign/core/TextInput'
 import { Token } from '@astryxdesign/core/Token'
+import { FolderIcon } from '../components/EmptyIcons.tsx'
+import { CardGridSkeleton } from '../components/Skeletons.tsx'
 import { supabase } from '../lib/supabase.ts'
 
 type ProjectStatus = 'draft' | 'open' | 'in_progress' | 'paused' | 'completed'
@@ -162,9 +164,13 @@ export default function Projects() {
               Explore active Decbricks builds, tech stacks, teams, and open contributor slots.
             </Text>
           </VStack>
-          {hasActiveFilters && (
-            <Button label="Clear filters" variant="secondary" size="sm" onClick={clearFilters} />
-          )}
+          <Button
+            label="Clear filters"
+            variant="secondary"
+            size="sm"
+            isDisabled={!hasActiveFilters}
+            onClick={clearFilters}
+          />
         </HStack>
 
         <Section padding={4}>
@@ -200,9 +206,10 @@ export default function Projects() {
         )}
 
         {loading ? (
-          <Text color="secondary">Loading projects…</Text>
+          <CardGridSkeleton count={6} />
         ) : !error && filteredProjects.length === 0 ? (
           <EmptyState
+            icon={<FolderIcon />}
             title="No projects found"
             description={
               hasActiveFilters
@@ -212,7 +219,9 @@ export default function Projects() {
             actions={
               hasActiveFilters ? (
                 <Button label="Clear filters" variant="secondary" onClick={clearFilters} />
-              ) : undefined
+              ) : (
+                <Button label="Go to dashboard" variant="secondary" href="/" />
+              )
             }
           />
         ) : !error ? (

@@ -12,6 +12,8 @@ import { Section } from '@astryxdesign/core/Section'
 import { HStack, VStack } from '@astryxdesign/core/Stack'
 import { Text } from '@astryxdesign/core/Text'
 import { TextInput } from '@astryxdesign/core/TextInput'
+import { useToast } from '@astryxdesign/core/Toast'
+import { ListSkeleton } from '../components/Skeletons.tsx'
 import { useAuth } from '../lib/authContext.ts'
 import { supabase } from '../lib/supabase.ts'
 
@@ -29,6 +31,7 @@ const PROVIDERS = [
 export default function Settings() {
   const { session, signOut } = useAuth()
   const navigate = useNavigate()
+  const showToast = useToast()
 
   const [identitiesOverride, setIdentitiesOverride] = useState<UserIdentity[] | null>(null)
   const [identityBusy, setIdentityBusy] = useState<string | null>(null)
@@ -46,7 +49,6 @@ export default function Settings() {
   const [deleteBusy, setDeleteBusy] = useState(false)
 
   const [error, setError] = useState<string | null>(null)
-  const [success, setSuccess] = useState<string | null>(null)
 
   async function refreshFactors() {
     setMfaLoading(true)
@@ -73,7 +75,6 @@ export default function Settings() {
 
   async function handleLinkProvider(provider: 'github' | 'google') {
     setError(null)
-    setSuccess(null)
     setIdentityBusy(provider)
     try {
       const { error: linkError } = await supabase.auth.linkIdentity({ provider })
@@ -87,12 +88,12 @@ export default function Settings() {
 
   async function handleUnlinkIdentity(identity: UserIdentity) {
     setError(null)
-    setSuccess(null)
     setIdentityBusy(identity.provider)
     try {
       const { error: unlinkError } = await supabase.auth.unlinkIdentity(identity)
       if (unlinkError) {
         setError(unlinkError.message)
+        showToast({ body: unlinkError.message, type: 'error', uniqueID: 'identity-unlink' })
         return
       }
       const { data } = await supabase.auth.getUser()
@@ -101,7 +102,7 @@ export default function Settings() {
       } else {
         setIdentitiesOverride(identities.filter((item) => item.id !== identity.id))
       }
-      setSuccess(`Disconnected ${identity.provider}.`)
+      showToast({ body: `Disconnected ${identity.provider}`, uniqueID: 'identity-unlink' })
     } finally {
       setIdentityBusy(null)
     }
@@ -109,14 +110,15 @@ export default function Settings() {
 
   async function handleEnrollTotp() {
     setError(null)
-    setSuccess(null)
     setMfaBusy(true)
     try {
       const { data, error: enrollError } = await supabase.auth.mfa.enroll({
         factorType: 'totp',
       })
       if (enrollError || !data) {
-        setError(enrollError?.message ?? 'Could not start two-factor enrollment.')
+        const message = enrollError?.message ?? 'Could not start two-factor enrollment.'
+        setError(message)
+        showToast({ body: message, type: 'error', uniqueID: 'mfa-action' })
         return
       }
       setEnrollData({
@@ -133,7 +135,6 @@ export default function Settings() {
   async function handleVerifyTotp() {
     if (!enrollData || totpCode.trim().length !== 6) return
     setError(null)
-    setSuccess(null)
     setMfaBusy(true)
     try {
       const { error: verifyError } = await supabase.auth.mfa.challengeAndVerify({
@@ -142,12 +143,13 @@ export default function Settings() {
       })
       if (verifyError) {
         setError(verifyError.message)
+        showToast({ body: verifyError.message, type: 'error', uniqueID: 'mfa-action' })
         return
       }
       setEnrollData(null)
       setTotpCode('')
       await refreshFactors()
-      setSuccess('Two-factor authentication enabled.')
+      showToast({ body: 'Two-factor authentication enabled', uniqueID: 'mfa-action' })
     } finally {
       setMfaBusy(false)
     }
@@ -163,16 +165,16 @@ export default function Settings() {
 
   async function handleUnenrollFactor(factorId: string) {
     setError(null)
-    setSuccess(null)
     setMfaBusy(true)
     try {
       const { error: unenrollError } = await supabase.auth.mfa.unenroll({ factorId })
       if (unenrollError) {
         setError(unenrollError.message)
+        showToast({ body: unenrollError.message, type: 'error', uniqueID: 'mfa-action' })
         return
       }
       await refreshFactors()
-      setSuccess('Authenticator app removed.')
+      showToast({ body: 'Authenticator app removed', uniqueID: 'mfa-action' })
     } finally {
       setMfaBusy(false)
     }
@@ -180,12 +182,13 @@ export default function Settings() {
 
   async function handleExportData() {
     setError(null)
-    setSuccess(null)
     setExportBusy(true)
     try {
       const { data, error: fnError } = await supabase.functions.invoke('export-my-data')
       if (fnError || !data) {
-        setError(fnError?.message ?? 'Could not export your data.')
+        const message = fnError?.message ?? 'Could not export your data.'
+        setError(message)
+        showToast({ body: message, type: 'error', uniqueID: 'data-export' })
         return
       }
 
@@ -198,7 +201,7 @@ export default function Settings() {
       anchor.click()
       anchor.remove()
       URL.revokeObjectURL(url)
-      setSuccess('Data export downloaded as decbricks-export.json.')
+      showToast({ body: 'Data export downloaded', uniqueID: 'data-export' })
     } finally {
       setExportBusy(false)
     }
@@ -243,14 +246,6 @@ export default function Settings() {
             title={error}
             isDismissable
             onDismiss={() => setError(null)}
-          />
-        )}
-        {success && (
-          <Banner
-            status="success"
-            title={success}
-            isDismissable
-            onDismiss={() => setSuccess(null)}
           />
         )}
 
@@ -317,7 +312,7 @@ export default function Settings() {
             </Text>
 
             {mfaLoading ? (
-              <Text color="secondary">Checking authenticator status…</Text>
+              <ListSkeleton rows={2} />
             ) : verifiedFactors.length > 0 ? (
               <List hasDividers edge="flush">
                 {verifiedFactors.map((factor) => (

@@ -10,6 +10,8 @@ import { Link } from '@astryxdesign/core/Link'
 import { Section } from '@astryxdesign/core/Section'
 import { HStack, VStack } from '@astryxdesign/core/Stack'
 import { Text } from '@astryxdesign/core/Text'
+import { ClipboardIcon, FolderIcon } from '../components/EmptyIcons.tsx'
+import { ListSkeleton } from '../components/Skeletons.tsx'
 import { useAuth } from '../lib/authContext.ts'
 import { supabase } from '../lib/supabase.ts'
 
@@ -152,7 +154,7 @@ export default function MyProjects() {
         )}
 
         {loading ? (
-          <Text color="secondary">Loading your projects…</Text>
+          <ListSkeleton rows={4} />
         ) : !error ? (
           <VStack gap={6}>
             <Section padding={5}>
@@ -161,6 +163,7 @@ export default function MyProjects() {
 
                 {validMemberships.length === 0 ? (
                   <EmptyState
+                    icon={<FolderIcon />}
                     title="No assigned projects yet"
                     description="You are not currently assigned to any Decbricks projects."
                     actions={<Button label="Browse projects" variant="primary" href="/projects" />}
@@ -211,8 +214,10 @@ export default function MyProjects() {
 
                 {applications.length === 0 ? (
                   <EmptyState
+                    icon={<ClipboardIcon />}
                     title="No applications yet"
                     description="Project applications you submit will appear here."
+                    actions={<Button label="Browse projects" variant="secondary" href="/projects" />}
                     isCompact
                   />
                 ) : (

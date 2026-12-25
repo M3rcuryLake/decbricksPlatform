@@ -18,6 +18,8 @@ import { Text } from '@astryxdesign/core/Text'
 import { TextArea } from '@astryxdesign/core/TextArea'
 import { TextInput } from '@astryxdesign/core/TextInput'
 import { Token } from '@astryxdesign/core/Token'
+import { useToast } from '@astryxdesign/core/Toast'
+import { DetailPageSkeleton } from '../components/Skeletons.tsx'
 import { VerifiedBadge } from '../components/VerifiedBadge.tsx'
 import { useAuth, type GlobalRole } from '../lib/authContext.ts'
 import { LEGAL } from '../lib/legal.ts'
@@ -74,12 +76,11 @@ const YEAR_OPTIONS = ['1', '2', '3', '4', '5', '6'].map((y) => ({
 
 export default function Profile() {
   const { profile, session, refreshProfile } = useAuth()
+  const showToast = useToast()
   const userId = profile?.id
 
   const [isEditing, setIsEditing] = useState(false)
-  const [copied, setCopied] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [success, setSuccess] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
   const [skills, setSkills] = useState<Skill[]>([])
@@ -161,11 +162,7 @@ export default function Profile() {
   }, [userId])
 
   if (!profile) {
-    return (
-      <Section maxWidth={960} variant="transparent" padding={0}>
-        <Text color="secondary">Loading profile…</Text>
-      </Section>
-    )
+    return <DetailPageSkeleton />
   }
 
   const mySkills = skills.filter((s) => mySkillIds.includes(s.id))
@@ -188,14 +185,19 @@ export default function Profile() {
   async function copyShareLink() {
     if (!profile?.handle) return
     const link = `${window.location.origin}/u/${profile.handle}`
-    await navigator.clipboard.writeText(link)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
+    try {
+      await navigator.clipboard.writeText(link)
+      showToast({ body: 'Profile link copied', uniqueID: 'copy-link' })
+    } catch {
+      showToast({ body: 'Could not copy profile link', type: 'error', uniqueID: 'copy-link' })
+    }
   }
 
   async function handleDirectoryToggle(nextVal: boolean) {
     if (!userId) return
     setError(null)
+    const previous = directoryVisible
+    setDirectoryVisible(nextVal)
     setDirectoryBusy(true)
     try {
       const { error: updateError } = await supabase
@@ -203,7 +205,8 @@ export default function Profile() {
         .update({ directory_visible: nextVal })
         .eq('id', userId)
       if (updateError) {
-        setError(updateError.message)
+        setDirectoryVisible(previous)
+        showToast({ body: updateError.message, type: 'error', uniqueID: 'dir-toggle' })
         return
       }
 
@@ -214,17 +217,16 @@ export default function Profile() {
         granted: nextVal,
       })
       if (consentError) {
-        setError(consentError.message)
+        setDirectoryVisible(previous)
+        showToast({ body: consentError.message, type: 'error', uniqueID: 'dir-toggle' })
         return
       }
 
-      setDirectoryVisible(nextVal)
       await refreshProfile()
-      setSuccess(
-        nextVal
-          ? 'Your profile is now visible in the contributor directory.'
-          : 'Your profile is now hidden from the contributor directory.',
-      )
+      showToast({
+        body: nextVal ? 'Visible in directory' : 'Hidden from directory',
+        uniqueID: 'dir-toggle',
+      })
     } finally {
       setDirectoryBusy(false)
     }
@@ -233,29 +235,29 @@ export default function Profile() {
   async function addSkillById(skillId: number) {
     if (!userId || mySkillIds.includes(skillId)) return
     setError(null)
+    setMySkillIds((prev) => (prev.includes(skillId) ? prev : [...prev, skillId]))
     const { error: insertError } = await supabase
       .from('profile_skills')
       .insert({ user_id: userId, skill_id: skillId })
     if (insertError) {
-      setError(insertError.message)
-      return
+      setMySkillIds((prev) => prev.filter((id) => id !== skillId))
+      showToast({ body: insertError.message, type: 'error', uniqueID: 'skill-err' })
     }
-    setMySkillIds((prev) => [...prev, skillId])
   }
 
   async function removeSkillById(skillId: number) {
     if (!userId) return
     setError(null)
+    setMySkillIds((prev) => prev.filter((id) => id !== skillId))
     const { error: deleteError } = await supabase
       .from('profile_skills')
       .delete()
       .eq('user_id', userId)
       .eq('skill_id', skillId)
     if (deleteError) {
-      setError(deleteError.message)
-      return
+      setMySkillIds((prev) => (prev.includes(skillId) ? prev : [...prev, skillId]))
+      showToast({ body: deleteError.message, type: 'error', uniqueID: 'skill-err' })
     }
-    setMySkillIds((prev) => prev.filter((id) => id !== skillId))
   }
 
   async function handleAddNewSkill() {
@@ -332,7 +334,6 @@ export default function Profile() {
     if (!userId) return
 
     setError(null)
-    setSuccess(null)
 
     const linkedin = form.linkedin_url.trim()
     const github = form.github_url.trim()
@@ -369,7 +370,7 @@ export default function Profile() {
 
       await refreshProfile()
       setIsEditing(false)
-      setSuccess('Profile updated.')
+      showToast({ body: 'Profile updated', uniqueID: 'profile-save' })
     } finally {
       setSaving(false)
     }
@@ -425,14 +426,13 @@ export default function Profile() {
                 onClick={() => {
                   seedFromProfile()
                   setError(null)
-                  setSuccess(null)
                   setIsEditing(true)
                 }}
               />
             )}
             {profile.handle && (
               <Button
-                label={copied ? 'Copied link' : 'Share profile'}
+                label="Copy profile link"
                 variant="secondary"
                 onClick={() => void copyShareLink()}
               />
@@ -446,14 +446,6 @@ export default function Profile() {
             title={error}
             isDismissable
             onDismiss={() => setError(null)}
-          />
-        )}
-        {success && (
-          <Banner
-            status="success"
-            title={success}
-            isDismissable
-            onDismiss={() => setSuccess(null)}
           />
         )}
 

@@ -4,11 +4,14 @@ import { Banner } from '@astryxdesign/core/Banner'
 import { Button } from '@astryxdesign/core/Button'
 import { EmptyState } from '@astryxdesign/core/EmptyState'
 import { Heading } from '@astryxdesign/core/Heading'
+import { List, ListItem } from '@astryxdesign/core/List'
 import { Section } from '@astryxdesign/core/Section'
 import { Selector } from '@astryxdesign/core/Selector'
-import { HStack, VStack } from '@astryxdesign/core/Stack'
+import { HStack, Stack, VStack } from '@astryxdesign/core/Stack'
 import { Table } from '@astryxdesign/core/Table'
 import { Text } from '@astryxdesign/core/Text'
+import { ShieldIcon } from '../../components/EmptyIcons.tsx'
+import { TableSkeleton } from '../../components/Skeletons.tsx'
 import { supabase } from '../../lib/supabase.ts'
 
 type AuditLogRow = {
@@ -182,6 +185,27 @@ export default function AdminAudit() {
     },
   ]
 
+  const emptyState = (
+    <EmptyState
+      icon={<ShieldIcon />}
+      title="No audit events"
+      description="Matching audit entries will appear here as actions are recorded."
+      actions={
+        actionFilter !== 'all' ? (
+          <Button
+            label="Reset filter"
+            variant="secondary"
+            onClick={() => {
+              setLoading(true)
+              setActionFilter('all')
+            }}
+          />
+        ) : undefined
+      }
+      isCompact
+    />
+  )
+
   return (
     <Section maxWidth={1280} variant="transparent" padding={0}>
       <VStack gap={6}>
@@ -194,7 +218,7 @@ export default function AdminAudit() {
             </Text>
           </VStack>
 
-          <HStack gap={2} vAlign="end">
+          <HStack gap={2} vAlign="end" wrap="wrap">
             <Selector
               label="Action"
               width={240}
@@ -220,21 +244,68 @@ export default function AdminAudit() {
         )}
 
         {loading && rows.length === 0 ? (
-          <Text color="secondary">Loading audit log…</Text>
+          <TableSkeleton rows={6} />
         ) : (
-          <Table
-            data={rows}
-            columns={columns}
-            idKey="id"
-            hasHover
-            emptyState={
-              <EmptyState
-                title="No audit events"
-                description="Matching audit entries will appear here as actions are recorded."
-                isCompact
+          <>
+            <Stack className="hidden md:flex" width="100%">
+              <Table
+                data={rows}
+                columns={columns}
+                idKey="id"
+                hasHover
+                emptyState={emptyState}
               />
-            }
-          />
+            </Stack>
+
+            <Stack className="flex md:hidden" width="100%">
+              {rows.length === 0 ? (
+                <Section padding={5}>{emptyState}</Section>
+              ) : (
+                <Section padding={3}>
+                  <List hasDividers edge="flush">
+                    {rows.map((row) => {
+                      const targetSummary =
+                        [row.target_type, row.target_id].filter(Boolean).join(' / ') || '—'
+
+                      return (
+                        <ListItem
+                          key={row.id}
+                          itemKey={row.id}
+                          align="start"
+                          label={
+                            <HStack gap={2} hAlign="between" vAlign="center" wrap="wrap">
+                              <Badge
+                                variant={badgeVariantForAction(row.action)}
+                                label={row.action}
+                              />
+                              <Text type="code" color="secondary" hasTabularNumbers>
+                                {formatTimestamp(row.created_at)}
+                              </Text>
+                            </HStack>
+                          }
+                          description={
+                            <VStack gap={1} width="100%">
+                              <Text type="supporting" color="secondary" className="break-all">
+                                Actor: {row.actor_id ?? '—'} · Target: {targetSummary}
+                              </Text>
+                              <Text
+                                type="code"
+                                color="secondary"
+                                maxLines={3}
+                                className="break-all"
+                              >
+                                {summarizeMeta(row.meta)}
+                              </Text>
+                            </VStack>
+                          }
+                        />
+                      )
+                    })}
+                  </List>
+                </Section>
+              )}
+            </Stack>
+          </>
         )}
       </VStack>
     </Section>

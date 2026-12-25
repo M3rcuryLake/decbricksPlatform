@@ -9,7 +9,11 @@ import { List, ListItem } from '@astryxdesign/core/List'
 import { Section } from '@astryxdesign/core/Section'
 import { HStack, VStack } from '@astryxdesign/core/Stack'
 import { Text } from '@astryxdesign/core/Text'
+import { useToast } from '@astryxdesign/core/Toast'
+import { BellIcon } from '../components/EmptyIcons.tsx'
+import { ListSkeleton } from '../components/Skeletons.tsx'
 import { useAuth } from '../lib/authContext.ts'
+import { emitUnreadDelta, emitUnreadSet } from '../lib/notificationsSync.ts'
 import { supabase } from '../lib/supabase.ts'
 
 type NotificationRow = {
@@ -61,10 +65,10 @@ function formatTimestamp(iso: string): string {
 
 export default function Notifications() {
   const { profile } = useAuth()
+  const showToast = useToast()
   const [notifications, setNotifications] = useState<NotificationRow[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [actionError, setActionError] = useState<string | null>(null)
   const [markingId, setMarkingId] = useState<string | null>(null)
   const [markingAll, setMarkingAll] = useState(false)
 
@@ -103,9 +107,17 @@ export default function Notifications() {
   const unreadCount = notifications.filter((n) => n.read_at === null).length
 
   async function handleMarkRead(id: string) {
-    setActionError(null)
-    setMarkingId(id)
+    const target = notifications.find((item) => item.id === id)
+    if (!target || target.read_at !== null) return
+
+    const prevNotifications = notifications
     const readAt = new Date().toISOString()
+
+    setMarkingId(id)
+    setNotifications((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, read_at: readAt } : item)),
+    )
+    emitUnreadDelta(-1)
 
     const { error: updateError } = await supabase
       .from('notifications')
@@ -115,19 +127,27 @@ export default function Notifications() {
     setMarkingId(null)
 
     if (updateError) {
-      setActionError(updateError.message)
+      setNotifications(prevNotifications)
+      emitUnreadDelta(1)
+      showToast({ body: updateError.message, type: 'error', uniqueID: 'notif-err' })
       return
     }
 
-    setNotifications((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, read_at: readAt } : item)),
-    )
+    showToast({ body: 'Marked as read', uniqueID: 'notif-read' })
   }
 
   async function handleMarkAllRead() {
-    setActionError(null)
-    setMarkingAll(true)
+    if (unreadCount === 0) return
+
+    const prevNotifications = notifications
+    const prevUnread = unreadCount
     const readAt = new Date().toISOString()
+
+    setMarkingAll(true)
+    setNotifications((prev) =>
+      prev.map((item) => (item.read_at === null ? { ...item, read_at: readAt } : item)),
+    )
+    emitUnreadSet(0)
 
     const { error: updateError } = await supabase
       .from('notifications')
@@ -137,13 +157,13 @@ export default function Notifications() {
     setMarkingAll(false)
 
     if (updateError) {
-      setActionError(updateError.message)
+      setNotifications(prevNotifications)
+      emitUnreadSet(prevUnread)
+      showToast({ body: updateError.message, type: 'error', uniqueID: 'notif-err' })
       return
     }
 
-    setNotifications((prev) =>
-      prev.map((item) => (item.read_at === null ? { ...item, read_at: readAt } : item)),
-    )
+    showToast({ body: 'All notifications marked as read', uniqueID: 'notif-all' })
   }
 
   return (
@@ -156,40 +176,30 @@ export default function Notifications() {
               Updates on your contributor profile, project applications, and open projects.
             </Text>
           </VStack>
-          {unreadCount > 0 && (
-            <Button
-              label="Mark all read"
-              variant="secondary"
-              size="sm"
-              isLoading={markingAll}
-              isDisabled={markingId !== null}
-              onClick={() => void handleMarkAllRead()}
-            />
-          )}
+          <Button
+            label="Mark all read"
+            variant="secondary"
+            size="sm"
+            isLoading={markingAll}
+            isDisabled={unreadCount === 0 || loading || markingId !== null}
+            onClick={() => void handleMarkAllRead()}
+          />
         </HStack>
 
         {error && (
           <Banner status="error" title="Could not load notifications" description={error} />
         )}
 
-        {actionError && (
-          <Banner
-            status="error"
-            title="Could not update notification"
-            description={actionError}
-            isDismissable
-            onDismiss={() => setActionError(null)}
-          />
-        )}
-
         {loading ? (
-          <Text color="secondary">Loading notifications…</Text>
+          <ListSkeleton rows={5} />
         ) : !error ? (
           <Section padding={5}>
             {notifications.length === 0 ? (
               <EmptyState
+                icon={<BellIcon />}
                 title="No notifications yet"
                 description="Account updates and project activity will appear here."
+                actions={<Button label="Browse projects" variant="secondary" href="/projects" />}
                 isCompact
               />
             ) : (
@@ -226,7 +236,7 @@ export default function Notifications() {
                             variant="ghost"
                             size="sm"
                             isLoading={markingId === n.id}
-                            isDisabled={markingAll}
+                            isDisabled={markingAll || markingId !== null}
                             onClick={() => void handleMarkRead(n.id)}
                           />
                         ) : undefined

@@ -10,6 +10,7 @@ import { HStack, Stack } from '@astryxdesign/core/Stack'
 import { Text } from '@astryxdesign/core/Text'
 import { TextInput } from '@astryxdesign/core/TextInput'
 import { BrandMark } from '../components/BrandMark.tsx'
+import { PageTransition } from '../components/PageTransition.tsx'
 import { Turnstile } from '../components/Turnstile.tsx'
 import { friendlyAuthError } from '../lib/authErrors.ts'
 import { LEGAL } from '../lib/legal.ts'
@@ -69,11 +70,12 @@ export default function Signup() {
   }
 
   return (
-    <Stack as="main" minHeight="100dvh" hAlign="center" vAlign="center" padding={4} gap={6}>
-      <Stack width="100%" maxWidth={440} gap={5} hAlign="center">
-        <BrandMark />
+    <PageTransition>
+      <Stack as="main" minHeight="100dvh" hAlign="center" vAlign="center" padding={4} gap={6}>
+        <Stack width="100%" maxWidth={440} gap={5} hAlign="center">
+          <BrandMark />
 
-        <Card padding={6} width="100%">
+          <Card padding={6} width="100%" className="auth-plate">
           <Stack gap={5}>
             <Stack gap={1}>
               <Heading level={1}>Create an account</Heading>
@@ -180,6 +182,7 @@ export default function Signup() {
           </Link>
         </HStack>
       </Stack>
-    </Stack>
+      </Stack>
+    </PageTransition>
   )
 }

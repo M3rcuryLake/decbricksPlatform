@@ -10,13 +10,14 @@ import { Grid } from '@astryxdesign/core/Grid'
 import { Heading } from '@astryxdesign/core/Heading'
 import { Link } from '@astryxdesign/core/Link'
 import { Selector } from '@astryxdesign/core/Selector'
-import { Spinner } from '@astryxdesign/core/Spinner'
 import { HStack, Stack } from '@astryxdesign/core/Stack'
 import { Text } from '@astryxdesign/core/Text'
 import { TextArea } from '@astryxdesign/core/TextArea'
 import { TextInput } from '@astryxdesign/core/TextInput'
+import { useToast } from '@astryxdesign/core/Toast'
 import { Token } from '@astryxdesign/core/Token'
 import { BrandMark } from '../components/BrandMark.tsx'
+import { DetailPageSkeleton } from '../components/Skeletons.tsx'
 import { useAuth } from '../lib/authContext.ts'
 import { LEGAL } from '../lib/legal.ts'
 import {
@@ -53,6 +54,7 @@ type Skill = { id: number; name: string }
 export default function Onboarding() {
   const { profile, refreshProfile, signOut } = useAuth()
   const navigate = useNavigate()
+  const showToast = useToast()
   const userId = profile?.id
 
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
@@ -71,7 +73,6 @@ export default function Onboarding() {
   })
   const [missing, setMissing] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
-  const [saved, setSaved] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
 
@@ -154,9 +155,14 @@ export default function Onboarding() {
 
     if (saveError) {
       setError(saveError.message)
+      if (showMessage) {
+        showToast({ body: saveError.message, type: 'error', uniqueID: 'onboarding-save' })
+      }
       return false
     }
-    if (showMessage) setSaved('Progress saved.')
+    if (showMessage) {
+      showToast({ body: 'Progress saved', uniqueID: 'onboarding-save' })
+    }
     return true
   }
 
@@ -245,7 +251,6 @@ export default function Onboarding() {
     if (!userId) return
 
     setError(null)
-    setSaved(null)
     const items = missingOnboardingItems({
       form,
       resumeUploaded,
@@ -297,8 +302,10 @@ export default function Onboarding() {
 
   if (loading) {
     return (
-      <Stack as="main" minHeight="100dvh" hAlign="center" vAlign="center" padding={4}>
-        <Spinner size="lg" label="Loading your profile…" />
+      <Stack as="main" minHeight="100dvh" hAlign="center" paddingInline={4} paddingBlock={8}>
+        <Stack width="100%" maxWidth={720}>
+          <DetailPageSkeleton />
+        </Stack>
       </Stack>
     )
   }
@@ -566,7 +573,6 @@ export default function Onboarding() {
             )}
 
             {error && <Banner status="error" title={error} />}
-            {saved && <Banner status="success" title={saved} />}
 
             <HStack gap={3} wrap="wrap" vAlign="center">
               <Button

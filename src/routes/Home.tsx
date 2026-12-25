@@ -60,40 +60,46 @@ export default function Home() {
           </VStack>
         )}
 
-        <Grid columns={{ minWidth: 260, max: 3 }} gap={4}>
-          <Card padding={5}>
-            <VStack gap={3}>
-              <Heading level={3}>Projects</Heading>
-              <Text color="secondary">
-                Browse active Decbricks client and internal builds accepting contributors.
-              </Text>
-              <HStack gap={2}>
+        <Grid columns={{ minWidth: 260, max: 3 }} gap={4} align="stretch">
+          <Card padding={5} height="100%">
+            <VStack height="100%" vAlign="between" gap={4}>
+              <VStack gap={2}>
+                <Heading level={3}>Projects</Heading>
+                <Text color="secondary">
+                  Browse active Decbricks client and internal builds accepting contributors.
+                </Text>
+              </VStack>
+              <HStack gap={2} wrap="wrap">
                 <Button label="Browse projects" variant="primary" href="/projects" />
                 <Button label="My projects" variant="secondary" href="/my-projects" />
               </HStack>
             </VStack>
           </Card>
 
-          <Card padding={5}>
-            <VStack gap={3}>
-              <Heading level={3}>Your profile</Heading>
-              <Text color="secondary">
-                Keep your skills, links, resume, and directory visibility up to date.
-              </Text>
-              <HStack gap={2}>
+          <Card padding={5} height="100%">
+            <VStack height="100%" vAlign="between" gap={4}>
+              <VStack gap={2}>
+                <Heading level={3}>Your profile</Heading>
+                <Text color="secondary">
+                  Keep your skills, links, resume, and directory visibility up to date.
+                </Text>
+              </VStack>
+              <HStack gap={2} wrap="wrap">
                 <Button label="View profile" variant="secondary" href="/me" />
                 <Button label="Settings" variant="ghost" href="/settings" />
               </HStack>
             </VStack>
           </Card>
 
-          <Card padding={5}>
-            <VStack gap={3}>
-              <Heading level={3}>Community</Heading>
-              <Text color="secondary">
-                Find fellow contributors, check notifications, or join the Discord workspace.
-              </Text>
-              <HStack gap={2}>
+          <Card padding={5} height="100%">
+            <VStack height="100%" vAlign="between" gap={4}>
+              <VStack gap={2}>
+                <Heading level={3}>Community</Heading>
+                <Text color="secondary">
+                  Find fellow contributors, check notifications, or join the Discord workspace.
+                </Text>
+              </VStack>
+              <HStack gap={2} wrap="wrap">
                 <Button label="Contributors" variant="secondary" href="/contributors" />
                 <Button label="Notifications" variant="ghost" href="/notifications" />
               </HStack>

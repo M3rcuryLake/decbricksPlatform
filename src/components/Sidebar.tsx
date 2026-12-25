@@ -7,6 +7,7 @@ import { SideNav, SideNavItem, SideNavSection } from '@astryxdesign/core/SideNav
 import { HStack } from '@astryxdesign/core/Stack'
 import { Text } from '@astryxdesign/core/Text'
 import { useAuth } from '../lib/authContext.ts'
+import { subscribeUnread } from '../lib/notificationsSync.ts'
 import { supabase } from '../lib/supabase.ts'
 
 const DISCORD_URL = 'https://discord.gg/decbricks'
@@ -40,7 +41,16 @@ export default function Sidebar() {
     }
   }, [userId, location.pathname])
 
-  const isSelected = (href: string) => location.pathname === href
+  useEffect(() => {
+    return subscribeUnread((event) => {
+      setUnreadCount((current) =>
+        event.type === 'set' ? event.value : Math.max(0, current + event.value),
+      )
+    })
+  }, [])
+
+  const isSelected = (href: string) =>
+    href === '/' ? location.pathname === '/' : location.pathname.startsWith(href)
 
   const header = (
     <HStack paddingInline={3} paddingBlock={2} vAlign="center">
@@ -48,6 +58,8 @@ export default function Sidebar() {
         <img
           src="/brand/decbricks-wordmark-white.svg"
           alt="Decbricks"
+          width={124}
+          height={24}
           className="h-6 w-auto"
         />
       </Link>

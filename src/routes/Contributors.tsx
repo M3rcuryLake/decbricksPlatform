@@ -16,6 +16,8 @@ import { HStack, VStack } from '@astryxdesign/core/Stack'
 import { Text } from '@astryxdesign/core/Text'
 import { TextInput } from '@astryxdesign/core/TextInput'
 import { Token } from '@astryxdesign/core/Token'
+import { UsersIcon } from '../components/EmptyIcons.tsx'
+import { CardGridSkeleton } from '../components/Skeletons.tsx'
 import { VerifiedBadge } from '../components/VerifiedBadge.tsx'
 import { useAuth, type GlobalRole } from '../lib/authContext.ts'
 import { supabase } from '../lib/supabase.ts'
@@ -241,9 +243,13 @@ export default function Contributors() {
               Browse active Decbricks contributors who opted in to the directory.
             </Text>
           </VStack>
-          {hasActiveFilters && (
-            <Button label="Clear filters" variant="secondary" size="sm" onClick={clearFilters} />
-          )}
+          <Button
+            label="Clear filters"
+            variant="secondary"
+            size="sm"
+            isDisabled={!hasActiveFilters}
+            onClick={clearFilters}
+          />
         </HStack>
 
         {profile && profile.status !== 'active' && (
@@ -339,9 +345,10 @@ export default function Contributors() {
         )}
 
         {loading ? (
-          <Text color="secondary">Loading contributors…</Text>
+          <CardGridSkeleton count={6} />
         ) : !error && rows.length === 0 ? (
           <EmptyState
+            icon={<UsersIcon />}
             title="No contributors found"
             description={
               hasActiveFilters
@@ -351,7 +358,9 @@ export default function Contributors() {
             actions={
               hasActiveFilters ? (
                 <Button label="Clear filters" variant="secondary" onClick={clearFilters} />
-              ) : undefined
+              ) : (
+                <Button label="Go to dashboard" variant="secondary" href="/" />
+              )
             }
           />
         ) : !error ? (
@@ -433,11 +442,13 @@ export default function Contributors() {
               })}
             </Grid>
 
-            <HStack gap={3} hAlign="between" vAlign="center" wrap="wrap">
+            <Divider />
+
+            <HStack gap={4} hAlign="between" vAlign="center" wrap="wrap">
               <Text type="supporting" color="secondary" hasTabularNumbers>
                 Showing {rangeStart}–{rangeEnd} of {totalCount} · Page {page} of {totalPages}
               </Text>
-              <HStack gap={2}>
+              <HStack gap={2} vAlign="center">
                 <Button
                   label="Previous"
                   variant="secondary"
