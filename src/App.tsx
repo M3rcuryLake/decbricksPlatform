@@ -1,84 +1,33 @@
-import { forwardRef, lazy, Suspense, type ComponentProps } from 'react'
-import { BrowserRouter, Link as RRLink, Navigate, Route, Routes } from 'react-router'
-import { LinkProvider } from '@astryxdesign/core/Link'
-import { RequireActive, RequireAdmin, RequireSession } from '@/components/guards/guards.tsx'
-import { RequireStaff } from '@/components/guards/RequireStaff.tsx'
-import Layout from '@/components/layout/Layout.tsx'
-import { AppShellSkeleton } from '@/components/ui/Skeletons.tsx'
-import { AuthProvider } from '@/lib/auth.tsx'
-
-const Login = lazy(() => import('@/pages/auth/Login.tsx'))
-const Signup = lazy(() => import('@/pages/auth/Signup.tsx'))
-const Reset = lazy(() => import('@/pages/auth/Reset.tsx'))
-const Onboarding = lazy(() => import('@/pages/onboarding/Onboarding.tsx'))
-const Status = lazy(() => import('@/pages/onboarding/Status.tsx'))
-const Home = lazy(() => import('@/pages/workspace/Home.tsx'))
-const Projects = lazy(() => import('@/pages/workspace/Projects.tsx'))
-const ProjectDetail = lazy(() => import('@/pages/workspace/ProjectDetail.tsx'))
-const MyProjects = lazy(() => import('@/pages/workspace/MyProjects.tsx'))
-const Contributors = lazy(() => import('@/pages/community/Contributors.tsx'))
-const PublicProfile = lazy(() => import('@/pages/community/PublicProfile.tsx'))
-const Notifications = lazy(() => import('@/pages/community/Notifications.tsx'))
-const Profile = lazy(() => import('@/pages/account/Profile.tsx'))
-const Settings = lazy(() => import('@/pages/account/Settings.tsx'))
-const Help = lazy(() => import('@/pages/account/Help.tsx'))
-const AdminUsers = lazy(() => import('@/pages/admin/AdminUsers.tsx'))
-const AdminProjects = lazy(() => import('@/pages/admin/AdminProjects.tsx'))
-const AdminAudit = lazy(() => import('@/pages/admin/AdminAudit.tsx'))
-
-const RouterLink = forwardRef<
-  HTMLAnchorElement,
-  Omit<ComponentProps<'a'>, 'href'> & { href?: string }
->(function RouterLink({ href = '/', ...props }, ref) {
-  if (/^(https?:|mailto:|tel:)/.test(href)) {
-    return <a ref={ref} href={href} {...props} />
-  }
-  return <RRLink ref={ref} to={href} {...props} />
-})
+import { Heading } from '@astryxdesign/core/Heading'
+import { Stack, VStack } from '@astryxdesign/core/Stack'
+import { PageTransition } from '@/components/layout/PageTransition.tsx'
+import { BrandMark } from '@/components/ui/BrandMark.tsx'
 
 export default function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
-        <LinkProvider component={RouterLink}>
-          <Suspense fallback={<AppShellSkeleton />}>
-            <Routes>
-              <Route path="/login" element={<Login />} />
-              <Route path="/signup" element={<Signup />} />
-              <Route path="/reset" element={<Reset />} />
-
-              <Route element={<RequireSession />}>
-                <Route path="/onboarding" element={<Onboarding />} />
-                <Route path="/status" element={<Status />} />
-              </Route>
-
-              <Route element={<RequireActive />}>
-                <Route element={<Layout />}>
-                  <Route path="/" element={<Home />} />
-                  <Route path="/contributors" element={<Contributors />} />
-                  <Route path="/u/:handle" element={<PublicProfile />} />
-                  <Route path="/projects" element={<Projects />} />
-                  <Route path="/projects/:slug" element={<ProjectDetail />} />
-                  <Route path="/my-projects" element={<MyProjects />} />
-                  <Route path="/notifications" element={<Notifications />} />
-                  <Route path="/me" element={<Profile />} />
-                  <Route path="/settings" element={<Settings />} />
-                  <Route path="/help" element={<Help />} />
-                  <Route element={<RequireStaff />}>
-                    <Route path="/admin/projects" element={<AdminProjects />} />
-                  </Route>
-                  <Route element={<RequireAdmin />}>
-                    <Route path="/admin/users" element={<AdminUsers />} />
-                    <Route path="/admin/audit" element={<AdminAudit />} />
-                  </Route>
-                </Route>
-              </Route>
-
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          </Suspense>
-        </LinkProvider>
-      </BrowserRouter>
-    </AuthProvider>
+    <Stack
+      as="main"
+      minHeight="100dvh"
+      hAlign="center"
+      vAlign="center"
+      paddingInline={5}
+      paddingBlock={8}
+      className="auth-canvas"
+    >
+      <PageTransition>
+        <VStack gap={6} hAlign="center">
+          <BrandMark />
+          <Heading
+            level={1}
+            type="display-1"
+            justify="center"
+            textWrap="balance"
+            className="text-5xl sm:text-7xl md:text-8xl tracking-tight"
+          >
+            Coming soon
+          </Heading>
+        </VStack>
+      </PageTransition>
+    </Stack>
   )
 }
