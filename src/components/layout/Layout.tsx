@@ -87,7 +87,7 @@ export default function Layout() {
       height="fill"
       variant="wash"
     >
-      <Stack width="100%" className="px-6 py-8 md:px-10 md:py-10">
+      <Stack className="px-6 py-8 pl-[260px] md:px-10 md:py-10 md:pl-[280px]">
         <PageTransition>
           <Outlet context={{}} />
         </PageTransition>
