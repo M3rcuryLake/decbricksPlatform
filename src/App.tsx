@@ -47,6 +47,8 @@ export default function App() {
               <Route path="/signup" element={<Signup />} />
               <Route path="/reset" element={<Reset />} />
 
+              <Route path="/" element={<Home />} />
+
               <Route element={<RequireSession />}>
                 <Route path="/onboarding" element={<Onboarding />} />
                 <Route path="/status" element={<Status />} />
@@ -54,7 +56,6 @@ export default function App() {
 
               <Route element={<RequireActive />}>
                 <Route element={<Layout />}>
-                  <Route path="/" element={<Home />} />
                   <Route path="/contributors" element={<Contributors />} />
                   <Route path="/u/:handle" element={<PublicProfile />} />
                   <Route path="/projects" element={<Projects />} />
