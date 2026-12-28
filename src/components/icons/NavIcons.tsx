@@ -205,3 +205,19 @@ export function LinkedInIcon() {
     </svg>
   )
 }
+
+export function PlusIcon() {
+  return (
+    <svg {...baseProps} width={16} height={16}>
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  )
+}
+
+export function PaperclipIcon() {
+  return (
+    <svg {...baseProps} width={18} height={18}>
+      <path d="M21.54 6.03a3 3 0 00-4.242 0L7.35 11.06 3.04 10.75a2 2 0 00-2.828.828l-1.414 1.414A2 2 0 001.414 15.28l6.657 6.657a2 2 0 002.828 0l10.586-10.586a2 2 0 000-2.828z" />
+    </svg>
+  )
+}
