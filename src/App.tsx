@@ -25,6 +25,7 @@ const Help = lazy(() => import('@/pages/account/Help.tsx'))
 const AdminUsers = lazy(() => import('@/pages/admin/AdminUsers.tsx'))
 const AdminProjects = lazy(() => import('@/pages/admin/AdminProjects.tsx'))
 const AdminAudit = lazy(() => import('@/pages/admin/AdminAudit.tsx'))
+const Chat = lazy(() => import('@/pages/chat/Chat.tsx'))
 
 const RouterLink = forwardRef<
   HTMLAnchorElement,
@@ -73,6 +74,7 @@ export default function App() {
                     <Route path="/admin/audit" element={<AdminAudit />} />
                   </Route>
                 </Route>
+                <Route path="/chat" element={<Chat />} />
               </Route>
 
               <Route path="*" element={<Navigate to="/" replace />} />
