@@ -29,12 +29,13 @@ const Chat = lazy(() => import('@/pages/chat/Chat.tsx'))
 
 const RouterLink = forwardRef<
   HTMLAnchorElement,
-  Omit<ComponentProps<'a'>, 'href'> & { href?: string }
->(function RouterLink({ href = '/', ...props }, ref) {
-  if (/^(https?:|mailto:|tel:)/.test(href)) {
-    return <a ref={ref} href={href} {...props} />
+  Omit<ComponentProps<'a'>, 'href' | 'to'> & { href?: string; to?: string }
+>(function RouterLink({ href = '/', to, ...props }, ref) {
+  const path = href || to || '/'
+  if (/^(https?:|mailto:|tel:)/.test(path)) {
+    return <a ref={ref} href={path} {...props} />
   }
-  return <RRLink ref={ref} to={href} {...props} />
+  return <RRLink ref={ref} to={path} {...props} />
 })
 
 export default function App() {
