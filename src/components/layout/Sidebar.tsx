@@ -21,6 +21,7 @@ import {
   HomeIcon,
   LayersIcon,
   LogOutIcon,
+  MessageSquareIcon,
   ShieldNavIcon,
   SlidersIcon,
   UserNavIcon,
@@ -268,6 +269,13 @@ export default function Sidebar() {
           icon={<DiscordIcon />}
           onClick={() => window.open(DISCORD_URL, '_blank', 'noopener,noreferrer')}
           endContent={<Text type="supporting" color="disabled">↗</Text>}
+        />
+        <SideNavItem
+          label="Chat"
+          href="/chat"
+          size="lg"
+          icon={<MessageSquareIcon />}
+          isSelected={isSelected('/chat')}
         />
       </SideNavSection>
 
