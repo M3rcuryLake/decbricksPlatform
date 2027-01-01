@@ -16,7 +16,7 @@ const Home = lazy(() => import('@/pages/workspace/Home.tsx'))
 const Projects = lazy(() => import('@/pages/workspace/Projects.tsx'))
 const ProjectDetail = lazy(() => import('@/pages/workspace/ProjectDetail.tsx'))
 const MyProjects = lazy(() => import('@/pages/workspace/MyProjects.tsx'))
-const Contributors = lazy(() => import('@/pages/community/Contributors.tsx'))
+const Students = lazy(() => import('@/pages/community/Students.tsx'))
 const PublicProfile = lazy(() => import('@/pages/community/PublicProfile.tsx'))
 const Notifications = lazy(() => import('@/pages/community/Notifications.tsx'))
 const Profile = lazy(() => import('@/pages/account/Profile.tsx'))
@@ -29,7 +29,7 @@ const Chat = lazy(() => import('@/pages/chat/Chat.tsx'))
 
 const RouterLink = forwardRef<
   HTMLAnchorElement,
-  Omit<ComponentProps<'a'>, 'href' | 'to'> & { href?: string; to?: string }
+  Omit<ComponentProps<'a'>, 'href'> & { href?: string; to?: string }
 >(function RouterLink({ href = '/', to, ...props }, ref) {
   const path = href || to || '/'
   if (/^(https?:|mailto:|tel:)/.test(path)) {
@@ -49,8 +49,6 @@ export default function App() {
               <Route path="/signup" element={<Signup />} />
               <Route path="/reset" element={<Reset />} />
 
-              <Route path="/" element={<Home />} />
-
               <Route element={<RequireSession />}>
                 <Route path="/onboarding" element={<Onboarding />} />
                 <Route path="/status" element={<Status />} />
@@ -58,7 +56,8 @@ export default function App() {
 
               <Route element={<RequireActive />}>
                 <Route element={<Layout />}>
-                  <Route path="/contributors" element={<Contributors />} />
+                  <Route path="/" element={<Home />} />
+                  <Route path="/students" element={<Students />} />
                   <Route path="/u/:handle" element={<PublicProfile />} />
                   <Route path="/projects" element={<Projects />} />
                   <Route path="/projects/:slug" element={<ProjectDetail />} />
@@ -74,11 +73,11 @@ export default function App() {
                     <Route path="/admin/users" element={<AdminUsers />} />
                     <Route path="/admin/audit" element={<AdminAudit />} />
                   </Route>
+                  <Route path="/chat" element={<Chat />} />
                 </Route>
-                <Route path="/chat" element={<Chat />} />
-              </Route>
 
-              <Route path="*" element={<Navigate to="/" replace />} />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Route>
             </Routes>
           </Suspense>
         </LinkProvider>
